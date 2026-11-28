@@ -1,15 +1,24 @@
 // Explicit offline H0 simulation. It does not prove Engine #122 SQL/RLS or editorial atomicity.
+// The v3 list mirrors the contract of Engine V035 (docs/catalog-filters-v3.md); its SQL, RLS and real
+// cursor are proven in the Engine (EditorialCommandsIT and the V035 STAGING gate), not here.
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
+import { filterRows, listV3 } from "./v3.mjs";
 
 let scenario = "populated";
 let rows = [];
 let lastHeaders = {};
 let withdrawn = new Set();
+let rpcCalls = 0;
 function reset(next) {
   scenario = next;
   withdrawn = new Set();
+  rpcCalls = 0;
   const now = Date.now();
+  if (next === "filters") {
+    rows = filterRows(now);
+    return;
+  }
   rows = Array.from({ length: 31 }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     title:
@@ -124,6 +133,8 @@ createServer(async (request, response) => {
   };
   if (request.url === "/health") return reply({ ok: true });
   if (request.url === "/test/headers") return reply(lastHeaders);
+  // RPC calls since the last scenario reset: proves that rejected searches never reach the database.
+  if (request.url === "/test/calls") return reply({ calls: rpcCalls });
   if (request.url?.startsWith("/test/scenario/") && request.method === "POST") {
     reset(request.url.split("/").at(-1));
     return reply({ ok: true });
@@ -133,10 +144,13 @@ createServer(async (request, response) => {
     withdrawn.add(request.url.split("/").at(-1));
     return reply({ ok: true });
   }
-  const rpc = /^\/rest\/v1\/rpc\/(catalog_occurrences?)_v([12])$/.exec(request.url ?? "");
+  const rpc = /^\/rest\/v1\/rpc\/(catalog_occurrences?)_v([123])$/.exec(request.url ?? "");
   if (!rpc || request.method !== "POST") return reply({}, 404);
   const version = Number(rpc[2]);
   const detail = rpc[1] === "catalog_occurrence";
+  // V035 adds no v3 detail: the detail stays on catalog_occurrence_v2.
+  if (detail && version === 3) return reply({}, 404);
+  rpcCalls++;
   lastHeaders = {
     authorization: request.headers.authorization ?? null,
     cookie: request.headers.cookie ?? null,
@@ -166,6 +180,18 @@ createServer(async (request, response) => {
     )
       return reply({ code: "PT404", message: "NOT_FOUND" }, 404);
     return reply({ contractVersion: version, item: publicItem(row, index, version) });
+  }
+  if (version === 3) {
+    const visible =
+      scenario === "empty" ? [] : rows.filter((row) => row.status === "published" && !withdrawn.has(row.id));
+    const page = listV3(visible, query, Date.now());
+    if (!page) return reply({ code: "PT400", message: "INVALID_REQUEST" }, 400);
+    // v3 changes only the list envelope: its items keep the exact v2 shape.
+    return reply({
+      contractVersion: 3,
+      items: page.rows.map((row) => publicItem(row, rows.indexOf(row), 2)),
+      nextCursor: page.nextCursor,
+    });
   }
   const context = createHash("sha256")
     .update(
@@ -221,7 +247,7 @@ createServer(async (request, response) => {
       ? Buffer.from(JSON.stringify({ context, offset: offset + query.limit })).toString("base64url")
       : null;
   reply({ contractVersion: version, items, nextCursor });
-}).listen(3122, "127.0.0.1");
+}).listen(Number(process.env.CATALOG_FIXTURE_PORT ?? 3122), "127.0.0.1");
 
 function publicItem(row, index, version) {
   const item = {
