@@ -8,6 +8,7 @@ export default defineConfig({
     "supabase-auth.spec.ts",
     "discovery-review.spec.ts",
     "public-catalog.spec.ts",
+    "public-catalog-v3.spec.ts",
     "registration-public.spec.ts",
   ],
   timeout: 45_000,
