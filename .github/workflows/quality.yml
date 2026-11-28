@@ -83,6 +83,9 @@ jobs:
       - name: Public catalogue (labelled local RPC fixtures, no public activation)
         run: npm run test:e2e -- --config playwright.catalog.config.ts
 
+      - name: Public catalogue v3 filters (#51, labelled local RPC fixtures mirroring Engine V035)
+        run: npm run test:e2e -- --config playwright.catalog-v3.config.ts
+
       - name: Verified multichannel registration (labelled local RPC fixtures)
         run: npm run test:e2e -- --config playwright.registration.config.ts
 
