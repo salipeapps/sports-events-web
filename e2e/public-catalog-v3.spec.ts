@@ -181,7 +181,10 @@ test("the detail stays on the v2 contract and the way back keeps the v3 search",
     .click();
   await expect(page).toHaveURL(/\/actividades\/00000000-0000-4000-8035-000000000001/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("TEST · Yoga en Russafa");
-  await page.getByRole("link", { name: "Volver a la agenda" }).click();
+  // The href only carries the search once hydrated; clicking earlier would follow the no-JS fallback.
+  const back = page.getByRole("link", { name: "Volver a la agenda" });
+  await expect(back).toHaveAttribute("href", `/${search}#activities`);
+  await back.click();
   await expect(page).toHaveURL(`/${search}#activities`);
   await expect(page.getByRole("article")).toHaveCount(3);
 });

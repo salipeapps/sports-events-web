@@ -286,7 +286,10 @@ test("mobile filters start collapsed and the detail keeps the visitor's search o
   await expect(page.getByRole("link", { name: "Saltar al contenido" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
-  await page.getByRole("link", { name: "Volver a la agenda" }).click();
+  // The href only carries the search once hydrated; clicking earlier would follow the no-JS fallback.
+  const back = page.getByRole("link", { name: "Volver a la agenda" });
+  await expect(back).toHaveAttribute("href", `/${search}#activities`);
+  await back.click();
   await expect(page).toHaveURL(`/${search}#activities`);
   await expect(page.getByLabel("Filtros activos")).toContainText("Yoga");
 
