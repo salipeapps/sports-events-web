@@ -13,41 +13,54 @@ import {
 import { CleanGetForm } from "./CleanGetForm";
 import { OccurrenceCard } from "./OccurrenceCard";
 import { PublicFooter, PublicHeader } from "./PublicChrome";
+import { homePath, intlLocale, messages, type Locale } from "./i18n";
 import { categoryLabel, languageLabel } from "./occurrencePresentation";
 
-const priceFilterLabels = {
-  sesion: "Con precio por sesión publicado (EUR)",
-  "sin-sesion": "Sin precio por sesión publicado",
-};
+type Localized = { locale: Locale };
 
-const euros = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
-const either = (values: string[]) => values.join(" o ");
+function priceFilterLabels(locale: Locale) {
+  const text = messages(locale).filters;
+  return { sesion: text.priceSession, "sin-sesion": text.priceNoSession };
+}
 
-function activeFilterLabels(filters: CatalogFilters): string[] {
+function activeFilterLabels(filters: CatalogFilters, locale: Locale): string[] {
+  const text = messages(locale).filters;
+  const either = (values: string[]) => values.join(text.or);
+  const euros = new Intl.NumberFormat(intlLocale[locale], {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 2,
+  });
   return [
-    filters.q && `Texto: «${filters.q}»`,
-    filters.categorias.length > 0 && either(filters.categorias.map(categoryLabel)),
-    filters.municipios.length > 0 && `Municipio: ${either(filters.municipios)}`,
-    filters.barrios.length > 0 && `Barrio: ${either(filters.barrios)}`,
-    filters.idiomas.length > 0 && `Idioma: ${either(filters.idiomas.map(languageLabel))}`,
-    filters.niveles.length > 0 && `Nivel: ${either(filters.niveles)}`,
-    filters.gratis && "Gratis por sesión",
-    filters.precioMax !== null && `Hasta ${euros.format(filters.precioMax)} por sesión`,
-    filters.precio && priceFilterLabels[filters.precio],
+    filters.q && text.text(filters.q),
+    filters.categorias.length > 0 && either(filters.categorias.map((value) => categoryLabel(value, locale))),
+    filters.municipios.length > 0 && `${text.municipalityLabel}${either(filters.municipios)}`,
+    filters.barrios.length > 0 && `${text.neighborhoodLabel}${either(filters.barrios)}`,
+    filters.idiomas.length > 0 &&
+      `${text.languageLabel}${either(filters.idiomas.map((value) => languageLabel(value, locale)))}`,
+    filters.niveles.length > 0 && `${text.levelLabel}${either(filters.niveles)}`,
+    filters.gratis && text.free,
+    filters.precioMax !== null && text.upTo(euros.format(filters.precioMax)),
+    filters.precio && priceFilterLabels(locale)[filters.precio],
   ].filter((label): label is string => Boolean(label));
 }
 
-function FilterForm({ selection, advanced }: { selection: CatalogSelection; advanced: boolean }) {
+function FilterForm({ selection, advanced, locale }: { selection: CatalogSelection; advanced: boolean } & Localized) {
   const { filters } = selection;
-  const active = activeFilterLabels(filters).length;
+  const text = messages(locale).filters;
+  const active = activeFilterLabels(filters, locale).length;
   // Collapsed on phones so results start on the first screen; always expanded on wider screens (catalog.css).
   return (
     <details className="public-filter-panel">
       <summary>
-        Filtrar actividades
-        {active > 0 && <span className="public-filter-count">{active === 1 ? "1 activo" : `${active} activos`}</span>}
+        {text.toggle}
+        {active > 0 && <span className="public-filter-count">{text.active(active)}</span>}
       </summary>
-      {advanced ? <AdvancedFilterFields selection={selection} /> : <FilterFields selection={selection} />}
+      {advanced ? (
+        <AdvancedFilterFields selection={selection} locale={locale} />
+      ) : (
+        <FilterFields selection={selection} locale={locale} />
+      )}
     </details>
   );
 }
@@ -61,79 +74,79 @@ function ScopeFields({ selection }: { selection: CatalogSelection }) {
   );
 }
 
-function FilterActions({ selection }: { selection: CatalogSelection }) {
+function FilterActions({ selection, locale }: { selection: CatalogSelection } & Localized) {
+  const text = messages(locale).filters;
   return (
     <div className="public-filter-actions">
-      <button type="submit">Aplicar filtros</button>
+      <button type="submit">{text.apply}</button>
       {hasFilters(selection.filters) && (
-        <a href={catalogHref({ month: selection.month, period: selection.period })}>Limpiar filtros</a>
+        <a href={catalogHref({ month: selection.month, period: selection.period, locale })}>{text.clear}</a>
       )}
     </div>
   );
 }
 
-function PriceSelect({ filters }: { filters: CatalogFilters }) {
+function PriceSelect({ filters, locale }: { filters: CatalogFilters } & Localized) {
+  const text = messages(locale).filters;
+  const labels = priceFilterLabels(locale);
   return (
     <div>
-      <label htmlFor="filter-price">Precio</label>
+      <label htmlFor="filter-price">{text.price}</label>
       <select id="filter-price" name="precio" defaultValue={filters.precio ?? ""} aria-describedby="filter-price-hint">
-        <option value="">Cualquiera</option>
-        <option value="sesion">{priceFilterLabels.sesion}</option>
-        <option value="sin-sesion">{priceFilterLabels["sin-sesion"]}</option>
+        <option value="">{text.any}</option>
+        <option value="sesion">{labels.sesion}</option>
+        <option value="sin-sesion">{labels["sin-sesion"]}</option>
       </select>
-      <small id="filter-price-hint">
-        «Sin precio por sesión» no significa gratis: incluye cuotas, donaciones y precios por confirmar.
-      </small>
+      <small id="filter-price-hint">{text.priceHint}</small>
     </div>
   );
 }
 
 /** Contracts v1/v2: one value per dimension, exactly what those RPCs can filter server-side. */
-function FilterFields({ selection }: { selection: CatalogSelection }) {
+function FilterFields({ selection, locale }: { selection: CatalogSelection } & Localized) {
   const { filters } = selection;
+  const text = messages(locale).filters;
   return (
-    <CleanGetForm className="public-filters" action="/#activities" aria-label="Filtrar actividades">
+    <CleanGetForm className="public-filters" action={`${homePath(locale)}#activities`} aria-label={text.toggle}>
       <ScopeFields selection={selection} />
       <div>
-        <label htmlFor="filter-category">Categoría</label>
+        <label htmlFor="filter-category">{text.category}</label>
         <select id="filter-category" name="categoria" defaultValue={filters.categorias[0] ?? ""}>
-          <option value="">Todas</option>
+          <option value="">{text.all}</option>
           {catalogCategories.map((category) => (
             <option key={category} value={category}>
-              {categoryLabel(category)}
+              {categoryLabel(category, locale)}
             </option>
           ))}
         </select>
       </div>
       <div>
-        <label htmlFor="filter-municipality">Municipio</label>
+        <label htmlFor="filter-municipality">{text.municipality}</label>
         <input
           id="filter-municipality"
           name="municipio"
           type="text"
           maxLength={100}
           defaultValue={filters.municipios[0] ?? ""}
-          placeholder="Ej.: València"
+          placeholder={text.municipalityPlaceholder}
           aria-describedby="filter-municipality-hint"
           autoComplete="off"
         />
-        <small id="filter-municipality-hint">
-          Nombre exacto, tal como aparece en las fichas. Incluye lugar, salida o punto de encuentro, no el destino.
-        </small>
+        <small id="filter-municipality-hint">{text.municipalityHint}</small>
       </div>
       <div>
-        <label htmlFor="filter-language">Idioma de la actividad</label>
+        <label htmlFor="filter-language">{text.activityLanguage}</label>
         <select id="filter-language" name="idioma" defaultValue={filters.idiomas[0] ?? ""}>
-          <option value="">Cualquiera</option>
+          <option value="">{text.any}</option>
           {catalogLanguages.map((language) => (
             <option key={language} value={language}>
-              {languageLabel(language)}
+              {languageLabel(language, locale)}
             </option>
           ))}
         </select>
       </div>
-      <PriceSelect filters={filters} />
-      <FilterActions selection={selection} />
+      <PriceSelect filters={filters} locale={locale} />
+      <FilterActions selection={selection} locale={locale} />
     </CleanGetForm>
   );
 }
@@ -168,13 +181,14 @@ function TextListField(props: {
  * Contract v3: free text, several options per dimension (OR) and dimensions combined with AND.
  * Every value travels in the URL, so the same search can be shared, reloaded and paginated.
  */
-function AdvancedFilterFields({ selection }: { selection: CatalogSelection }) {
+function AdvancedFilterFields({ selection, locale }: { selection: CatalogSelection } & Localized) {
   const { filters } = selection;
+  const text = messages(locale).filters;
   return (
-    <CleanGetForm className="public-filters" action="/#activities" aria-label="Filtrar actividades">
+    <CleanGetForm className="public-filters" action={`${homePath(locale)}#activities`} aria-label={text.toggle}>
       <ScopeFields selection={selection} />
       <div className="public-filter-search">
-        <label htmlFor="filter-q">Buscar</label>
+        <label htmlFor="filter-q">{text.search}</label>
         <input
           id="filter-q"
           name="q"
@@ -182,16 +196,14 @@ function AdvancedFilterFields({ selection }: { selection: CatalogSelection }) {
           minLength={2}
           maxLength={100}
           defaultValue={filters.q ?? ""}
-          placeholder="Actividad, organizador o lugar"
+          placeholder={text.searchPlaceholder}
           aria-describedby="filter-q-hint"
           autoComplete="off"
         />
-        <small id="filter-q-hint">
-          Hasta 6 palabras de al menos 2 letras; deben aparecer todas. No distingue mayúsculas ni tildes.
-        </small>
+        <small id="filter-q-hint">{text.searchHint}</small>
       </div>
       <fieldset className="public-filter-options">
-        <legend>Categoría</legend>
+        <legend>{text.category}</legend>
         {catalogCategories.map((category) => (
           <label key={category}>
             <input
@@ -200,46 +212,46 @@ function AdvancedFilterFields({ selection }: { selection: CatalogSelection }) {
               value={category}
               defaultChecked={filters.categorias.includes(category)}
             />
-            {categoryLabel(category)}
+            {categoryLabel(category, locale)}
           </label>
         ))}
       </fieldset>
       <fieldset className="public-filter-options">
-        <legend>Idioma de la actividad</legend>
+        <legend>{text.activityLanguage}</legend>
         {catalogLanguages.map((language) => (
           <label key={language}>
             <input type="checkbox" name="idioma" value={language} defaultChecked={filters.idiomas.includes(language)} />
-            {languageLabel(language)}
+            {languageLabel(language, locale)}
           </label>
         ))}
-        <small>Es el idioma en que se imparte, no el de esta web. Las fichas sin idioma publicado no aparecen.</small>
+        <small>{text.languageHint}</small>
       </fieldset>
       <TextListField
         id="filter-municipality"
         name="municipio"
-        label="Municipio"
+        label={text.municipality}
         values={filters.municipios}
-        placeholder="Ej.: València, Alboraia"
-        hint="Separa varios con comas. Lugar, salida o punto de encuentro; nunca el destino de una excursión."
+        placeholder={text.municipalitiesPlaceholder}
+        hint={text.municipalitiesHint}
       />
       <TextListField
         id="filter-neighborhood"
         name="barrio"
-        label="Barrio"
+        label={text.neighborhood}
         values={filters.barrios}
-        placeholder="Ej.: Benimaclet"
-        hint="Solo aparecen fichas que publican su barrio; no se deduce de la dirección."
+        placeholder={text.neighborhoodPlaceholder}
+        hint={text.neighborhoodHint}
       />
       <TextListField
         id="filter-level"
         name="nivel"
-        label="Nivel"
+        label={text.level}
         values={filters.niveles}
-        placeholder="Ej.: Iniciación"
-        hint="Tal como lo publica la ficha. Las fichas sin nivel publicado no aparecen."
+        placeholder={text.levelPlaceholder}
+        hint={text.levelHint}
       />
       <div>
-        <label htmlFor="filter-max-price">Precio máximo por sesión (EUR)</label>
+        <label htmlFor="filter-max-price">{text.maxPrice}</label>
         <input
           id="filter-max-price"
           name="precio-max"
@@ -251,19 +263,17 @@ function AdvancedFilterFields({ selection }: { selection: CatalogSelection }) {
           defaultValue={filters.precioMax ?? ""}
           aria-describedby="filter-max-price-hint"
         />
-        <small id="filter-max-price-hint">
-          Solo cuenta un precio fijo por sesión en euros o la entrada gratuita. «Desde», cuotas y bonos no.
-        </small>
+        <small id="filter-max-price-hint">{text.maxPriceHint}</small>
       </div>
       <div className="public-filter-check">
         <label>
           <input type="checkbox" name="gratis" value="1" defaultChecked={filters.gratis} />
-          Solo gratis por sesión
+          {text.freeOnly}
         </label>
-        <small>Pruebas gratuitas, donaciones o fichas sin precio no cuentan como gratis.</small>
+        <small>{text.freeHint}</small>
       </div>
-      <PriceSelect filters={filters} />
-      <FilterActions selection={selection} />
+      <PriceSelect filters={filters} locale={locale} />
+      <FilterActions selection={selection} locale={locale} />
     </CleanGetForm>
   );
 }
@@ -273,18 +283,23 @@ export function PublicHome({
   selection,
   demo = false,
   advanced = false,
+  locale = "es",
 }: {
   result: CatalogResult | { status: "loading" };
   selection: CatalogSelection | null;
   demo?: boolean;
   /** The configured contract is v3: offer text search, multi-select and the new filters. */
   advanced?: boolean;
+  locale?: Locale;
 }) {
+  const text = messages(locale);
+  const t = text.home;
   const calendarMonth = selection?.month ?? selection?.currentMonth ?? null;
   const filters = selection?.filters ?? emptyFilters;
   const filtered = hasFilters(filters);
   // Period, month and filters travel together so a shared URL reproduces exactly the same search.
-  const scope: CatalogScope = { month: selection?.month ?? null, period: selection?.period ?? null, filters };
+  const scope: CatalogScope = { month: selection?.month ?? null, period: selection?.period ?? null, filters, locale };
+  const href = (value: CatalogScope) => catalogHref({ ...value, locale });
   const nextPage =
     result.status === "ready" && selection
       ? result.nextCursor
@@ -295,36 +310,35 @@ export function PublicHome({
       : null;
   const tab = (period: CatalogSelection["period"]) =>
     selection && !selection.month && selection.period === period ? "page" : undefined;
+  // The same search in the other interface language (no cursor: pages are re-read from the start).
+  const alternate = catalogHref({ ...scope, locale: locale === "en" ? "es" : "en" });
   return (
     <div className="public-catalog">
       <a className="public-skip" href="#activities">
-        Saltar a las actividades
+        {t.skip}
       </a>
-      <PublicHeader />
+      <PublicHeader locale={locale} alternate={alternate} />
       <main>
         <section className="public-hero" aria-labelledby="public-title">
           <div className="public-hero-inner">
-            <p className="public-eyebrow">Valencia y alrededores · Agenda deportiva</p>
+            <p className="public-eyebrow">{t.eyebrow}</p>
             <h1 id="public-title">
-              Tu próximo plan
+              {t.titleTop}
               <br />
-              empieza aquí.
+              {t.titleBottom}
             </h1>
-            <p>
-              Encuentra actividades deportivas a las que puedes apuntarte. Compara horarios, lugares y precios, y elige
-              cómo moverte.
-            </p>
+            <p>{t.intro}</p>
             <a className="public-primary-link" href="#activities">
-              Explorar actividades <span aria-hidden="true">↓</span>
+              {t.explore} <span aria-hidden="true">↓</span>
             </a>
           </div>
           <div className="public-hero-aside" aria-hidden="true">
             <span>
-              Sal.
+              {t.aside[0]}
               <br />
-              Muévete.
+              {t.aside[1]}
               <br />
-              Comparte.
+              {t.aside[2]}
             </span>
             <span className="public-hero-orbit" />
           </div>
@@ -332,50 +346,47 @@ export function PublicHome({
         <section className="public-listing" id="activities" aria-labelledby="activities-title" tabIndex={-1}>
           {demo && (
             <p className="public-demo" role="status">
-              Datos de prueba locales · No son actividades reales.
+              {text.site.demo}
             </p>
           )}
           <div className="public-list-heading">
             <div>
-              <p className="public-eyebrow">Tu agenda, a tu ritmo</p>
-              <h2 id="activities-title">{selection?.label ?? "Actividades deportivas"}</h2>
+              <p className="public-eyebrow">{t.listEyebrow}</p>
+              <h2 id="activities-title">{selection?.label ?? t.defaultHeading}</h2>
             </div>
             {selection && (
-              <nav className="public-tabs" aria-label="Periodo del catálogo">
-                <a href={catalogHref({ period: "hoy", filters })} aria-current={tab("hoy")}>
-                  Hoy
+              <nav className="public-tabs" aria-label={t.periodNav}>
+                <a href={href({ period: "hoy", filters })} aria-current={tab("hoy")}>
+                  {t.today}
                 </a>
-                <a href={catalogHref({ period: "manana", filters })} aria-current={tab("manana")}>
-                  Mañana
+                <a href={href({ period: "manana", filters })} aria-current={tab("manana")}>
+                  {t.tomorrow}
                 </a>
-                <a href={catalogHref({ period: "finde", filters })} aria-current={tab("finde")}>
-                  Fin de semana
+                <a href={href({ period: "finde", filters })} aria-current={tab("finde")}>
+                  {t.weekend}
                 </a>
-                <a href={catalogHref({ filters })} aria-current={tab(null)}>
-                  Próximos 7 días
+                <a href={href({ filters })} aria-current={tab(null)}>
+                  {t.next7}
                 </a>
-                <a
-                  href={catalogHref({ month: calendarMonth, filters })}
-                  aria-current={selection?.month ? "page" : undefined}
-                >
-                  Calendario completo
+                <a href={href({ month: calendarMonth, filters })} aria-current={selection?.month ? "page" : undefined}>
+                  {t.calendar}
                 </a>
               </nav>
             )}
           </div>
-          {selection && <FilterForm selection={selection} advanced={advanced} />}
+          {selection && <FilterForm selection={selection} advanced={advanced} locale={locale} />}
           {selection?.month && (
-            <nav className="public-month-nav" aria-label="Mes del calendario">
+            <nav className="public-month-nav" aria-label={t.monthNav}>
               {selection.previousMonth ? (
-                <a href={catalogHref({ month: selection.previousMonth, filters })}>← Mes anterior</a>
+                <a href={href({ month: selection.previousMonth, filters })}>{t.previousMonth}</a>
               ) : (
                 <span />
               )}
-              <form method="get" action="/#activities">
+              <form method="get" action={`${homePath(locale)}#activities`}>
                 {filterEntries(filters).map(([name, value]) => (
                   <input key={`${name}=${value}`} type="hidden" name={name} value={value} />
                 ))}
-                <label htmlFor="catalog-month">Elegir mes</label>
+                <label htmlFor="catalog-month">{t.chooseMonth}</label>
                 <input
                   id="catalog-month"
                   name="month"
@@ -385,35 +396,30 @@ export function PublicHome({
                   max="2099-12"
                   required
                 />
-                <button type="submit">Ver mes</button>
+                <button type="submit">{t.viewMonth}</button>
               </form>
-              {selection.nextMonth && (
-                <a href={catalogHref({ month: selection.nextMonth, filters })}>Mes siguiente →</a>
-              )}
+              {selection.nextMonth && <a href={href({ month: selection.nextMonth, filters })}>{t.nextMonth}</a>}
             </nav>
           )}
           {filtered && (
-            <p className="public-active-filters" aria-label="Filtros activos">
-              Filtros activos: {activeFilterLabels(filters).join(" · ")}
+            <p className="public-active-filters" aria-label={t.activeFiltersAria}>
+              {t.activeFilters}
+              {activeFilterLabels(filters, locale).join(" · ")}
             </p>
           )}
           {result.status === "loading" ? (
             <div className="public-empty" role="status" aria-busy="true">
               <span aria-hidden="true">○</span>
-              <h3>Consultando las próximas actividades</h3>
-              <p>Estamos cargando el calendario. Enseguida podrás consultar las actividades publicadas.</p>
+              <h3>{t.loadingHeading}</h3>
+              <p>{t.loadingText}</p>
             </div>
           ) : result.status === "ready" ? (
             <>
-              <p className="public-result-note">
-                {result.items.length}{" "}
-                {result.items.length === 1 ? "actividad en esta página" : "actividades en esta página"} · Ordenadas por
-                inicio
-              </p>
+              <p className="public-result-note">{t.resultCount(result.items.length)}</p>
               {result.items.length ? (
                 <div className="public-cards">
                   {result.items.map((item) => (
-                    <OccurrenceCard key={item.id} occurrence={item} />
+                    <OccurrenceCard key={item.id} occurrence={item} locale={locale} />
                   ))}
                 </div>
               ) : (
@@ -421,53 +427,43 @@ export function PublicHome({
                   <span aria-hidden="true">○</span>
                   <h3>
                     {selection?.query.cursor || selection?.tail
-                      ? "No hay actividades publicadas en esta página"
+                      ? t.emptyPageHeading
                       : filtered
-                        ? "No hay actividades que cumplan estos filtros"
-                        : "No hay actividades publicadas para estas fechas"}
+                        ? t.emptyFilteredHeading
+                        : t.emptyHeading}
                   </h3>
                   <p>
                     {selection?.query.cursor || selection?.tail
-                      ? "Puedes volver al inicio del periodo para consultar la agenda actualizada."
+                      ? t.emptyPageText
                       : filtered
-                        ? "Prueba a quitar algún filtro o a consultar otras fechas. Los datos desconocidos no cumplen filtros exactos."
-                        : "Estamos actualizando el calendario. Puedes consultar otras fechas para encontrar actividades publicadas."}
+                        ? t.emptyFilteredText
+                        : t.emptyText}
                   </p>
                   {filtered && !selection?.query.cursor && !selection?.tail && (
-                    <a href={catalogHref({ month: selection?.month ?? null, period: selection?.period ?? null })}>
-                      Limpiar filtros
+                    <a href={href({ month: selection?.month ?? null, period: selection?.period ?? null })}>
+                      {text.filters.clear}
                     </a>
                   )}
                 </div>
               )}
-              <nav className="public-pagination" aria-label="Paginación de actividades">
-                {(selection?.query.cursor || selection?.tail) && (
-                  <a href={catalogHref(scope)}>Volver al inicio del periodo</a>
-                )}
-                {nextPage && <a href={nextPage}>Ver más actividades →</a>}
+              <nav className="public-pagination" aria-label={t.paginationNav}>
+                {(selection?.query.cursor || selection?.tail) && <a href={catalogHref(scope)}>{t.backToStart}</a>}
+                {nextPage && <a href={nextPage}>{t.more}</a>}
               </nav>
             </>
           ) : (
             <div className="public-empty" role="status">
               <span aria-hidden="true">○</span>
-              <h3>
-                {result.status === "invalid"
-                  ? "No podemos mostrar esta búsqueda"
-                  : "El catálogo no está disponible ahora"}
-              </h3>
-              <p>
-                {result.status === "invalid"
-                  ? "El periodo, los filtros o la página no son válidos. Vuelve al inicio de la agenda para consultar las próximas actividades."
-                  : "Vuelve a consultar la agenda más adelante para ver actividades confirmadas."}
-              </p>
-              <a href={result.status === "invalid" ? catalogHref(null) : catalogHref(scope)}>
-                {result.status === "invalid" ? "Ver próximas actividades" : "Volver a consultar"}
+              <h3>{result.status === "invalid" ? t.invalidHeading : t.unavailableHeading}</h3>
+              <p>{result.status === "invalid" ? t.invalidText : t.unavailableText}</p>
+              <a href={result.status === "invalid" ? href({}) : catalogHref(scope)}>
+                {result.status === "invalid" ? t.invalidLink : t.retry}
               </a>
             </div>
           )}
         </section>
       </main>
-      <PublicFooter />
+      <PublicFooter locale={locale} />
     </div>
   );
 }

@@ -17,6 +17,7 @@ export interface ServerEnvironment {
   APP_ORIGIN?: string;
   NEXT_PUBLIC_SUPABASE_URL?: string;
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
+  PUBLIC_METRICS_MODE?: string;
 }
 
 export function parseAppEnvironment(value: string | undefined): AppEnvironment {

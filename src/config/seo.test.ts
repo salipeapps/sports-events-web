@@ -49,10 +49,21 @@ describe("sitemap (#53)", () => {
     const entries = await buildSitemap(production, source, now);
     expect(entries.map((entry) => entry.url)).toEqual([
       "https://moumeet.example/",
+      "https://moumeet.example/en",
       "https://moumeet.example/actividades/a",
+      "https://moumeet.example/en/activities/a",
       "https://moumeet.example/actividades/b",
+      "https://moumeet.example/en/activities/b",
       "https://moumeet.example/actividades/c",
+      "https://moumeet.example/en/activities/c",
     ]);
+    // Each language lists both as hreflang alternates.
+    expect(entries[3].alternates).toEqual({
+      languages: {
+        es: "https://moumeet.example/actividades/a",
+        en: "https://moumeet.example/en/activities/a",
+      },
+    });
     expect(source.list.mock.calls[1][0]).toMatchObject({ cursor: "next", limit: 100 });
     expect(source.list.mock.calls[0][0]).toMatchObject({
       desde: now.toISOString(),
@@ -62,14 +73,23 @@ describe("sitemap (#53)", () => {
   it("keeps only what was actually read when the catalogue fails", async () => {
     const source = repository([{ items: [item("a")], nextCursor: "next" }]);
     source.list.mockRejectedValueOnce(new Error("READ_UNAVAILABLE"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await buildSitemap(production, source, now)).map((entry) => entry.url)).toEqual([
       "https://moumeet.example/",
+      "https://moumeet.example/en",
       "https://moumeet.example/actividades/a",
+      "https://moumeet.example/en/activities/a",
     ]);
+    expect(error).toHaveBeenCalledWith(
+      "MOUMEET_PUBLIC_READ_FAILURE surface=sitemap code=UNEXPECTED reason=none contract=v1",
+    );
+    error.mockRestore();
   });
   it("does not list occurrences when the public catalogue is disabled", async () => {
+    const languages = { es: "https://moumeet.example/", en: "https://moumeet.example/en" };
     expect(await buildSitemap(production, null, now)).toEqual([
-      { url: "https://moumeet.example/", changeFrequency: "daily" },
+      { url: "https://moumeet.example/", changeFrequency: "daily", alternates: { languages } },
+      { url: "https://moumeet.example/en", changeFrequency: "daily", alternates: { languages } },
     ]);
   });
 });

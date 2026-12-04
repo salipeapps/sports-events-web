@@ -308,7 +308,7 @@ published values, so the hint says to type the level as the activity publishes i
 E2E checks with real data (shared URL, reset, paginated AND/OR without repeats)
 depend on #54 and on the V035 gate.
 
-## Indexability, robots and sitemap — Web #53 (partial)
+## Indexability, languages and metrics — Web #53
 
 `indexableOrigin()` returns a canonical origin **only** with `APP_ENV=production`,
 `VERCEL_ENV` absent or `production`, and an HTTPS `APP_ORIGIN` without path, port,
@@ -326,5 +326,73 @@ development, incomplete configuration) is non-indexable:
   details and filtered/paginated home URLs remain `noindex`.
 
 Admin already sends `X-Robots-Tag: noindex` from the proxy and metadata. Activating
-a production domain, ES/EN interface translations, hreflang and analytics remain
-separate #53 work and require explicit authorization.
+a production domain still requires explicit authorization.
+
+### ES/EN interface and hreflang
+
+| Page   | Spanish (established) | English                 |
+| ------ | --------------------- | ----------------------- |
+| Home   | `/`                   | `/en`                   |
+| Detail | `/actividades/{uuid}` | `/en/activities/{uuid}` |
+
+- Search parameters (`categoria`, `periodo`, `month`, `cursor`, …) are the same in both languages, so a
+  shared search keeps working and the header's language switch keeps the period, month and filters
+  (pages restart at the first cursor). Existing Spanish URLs are unchanged; no redirect is needed.
+- Dictionaries live in `src/presentation/public/i18n.ts`; a unit test enforces identical keys. Only the
+  interface is translated. "Idioma de la actividad / Language of the activity" is the published activity
+  language, never the UI language. Editorial ES/EN pairs (title, level, requirements) use the English value
+  when it exists; otherwise the Spanish one is shown with `lang="es"`. Nothing is machine-translated.
+- `<html lang>` comes from the proxy, which sets `x-moumeet-locale: en` only on `/en` routes and deletes any
+  visitor-sent value. Public routes get no session handling or private cache headers from the proxy.
+- On the indexable production origin each bare home and detail page publishes its canonical plus
+  `hreflang` `es`, `en` and `x-default` (Spanish). The sitemap lists both languages with the same
+  alternates. Filtered/paginated homes stay `noindex, follow`; unavailable details `noindex`.
+- Structured data (`Event`) keeps to verified fields and adds `inLanguage` only for a published `es`/`en`/`ca`
+  activity language.
+
+### Privacy-first usage metrics
+
+`PUBLIC_METRICS_MODE=log` (default disabled) writes one server log line per event. No analytics vendor,
+cookie, local storage, fingerprint, IP, user agent, referrer, search text, filter value, URL, JWT or
+organiser contact is collected.
+
+```text
+MOUMEET_PUBLIC_METRIC event=catalog_view locale=es outcome=ready scope=finde page=first filters=categoria,q results=0 contract=v3 bot=0
+MOUMEET_PUBLIC_METRIC event=detail_view locale=en outcome=ready occurrence=<public uuid> bot=0
+MOUMEET_PUBLIC_METRIC event=outbound_click locale=es occurrence=<public uuid> kind=registration channel=WHATSAPP surface=detail bot=0
+```
+
+- `catalog_view` / `detail_view` are written by the server render (prefetches skipped). `filters` lists
+  dimension names only; `results` is a bucket (`0`, `1-5`, `6-23`, `24`), so `results=0` is the
+  zero-result metric. `bot=1` marks crawlers/link previews by user agent; only the boolean is kept.
+- `outbound_click` is a same-origin `sendBeacon` to `POST /api/public/metrics` when a visitor follows the
+  organiser's registration or announcement link (or copies a WhatsApp number). It is a visit to the
+  organiser: **never a lead, a registration or a completed booking**. The endpoint accepts exactly six
+  allowlisted fields (≤ 512 bytes), rejects cross-site requests and returns 204 without writing anything
+  when metrics are disabled. It sets no cookie.
+
+### Read diagnostics (always on)
+
+Each failed public read writes, with `console.error`:
+
+```text
+MOUMEET_PUBLIC_READ_FAILURE surface=list|detail|sitemap code=READ_UNAVAILABLE|INCOMPATIBLE_CONTRACT|UNEXPECTED reason=http_5xx|http_4xx|timeout|network|too_large|malformed|contract|config contract=v1|v2|v3
+```
+
+`reason=contract` means the projection answered with data the Web rejects (projection/contract
+mismatch); `http_*`, `timeout` and `network` point to the reader/upstream (the Supabase "source" of the
+public read). Not found and invalid searches are expected answers and are not logged. No URL, body, key
+or header is written. Ingestion-source health stays in the Engine/Admin.
+
+### Dashboard queries (log drain)
+
+Suggested panels once logs are drained (no dashboard is created by this change):
+
+- **Traffic**: `catalog_view` + `detail_view` with `bot=0`, by `locale`.
+- **Coverage**: share of `catalog_view outcome=ready` with `results=0`, by `scope` and `filters`; it
+  measures inventory, not demand, and must be read with the published inventory size.
+- **Utility**: `detail_view` and `outbound_click` (`bot=0`) per `catalog_view`, by `channel` and `surface`.
+- **Health**: `MOUMEET_PUBLIC_READ_FAILURE` by `surface`, `code` and `reason`, against `outcome=unavailable`.
+
+No migration, ACL, flag, secret or deployment is changed. Enabling `PUBLIC_METRICS_MODE` and the log
+drain in STAGING/PROD is a separate, authorized operation for the pilot with real data.

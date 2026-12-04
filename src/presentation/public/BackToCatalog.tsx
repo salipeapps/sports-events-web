@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { catalogReturnHref } from "./catalogQuery";
-
-const fallback = "/#activities";
+import { homePath, messages, type Locale } from "./i18n";
 
 // The referrer never changes during the page's life, so there is nothing to subscribe to.
 const subscribe = () => () => {};
@@ -14,15 +13,16 @@ const subscribe = () => () => {};
  * fallback) links to the plain agenda; once hydrated, the href itself carries the search, so
  * opening it in a new tab keeps it too.
  */
-export function BackToCatalog() {
+export function BackToCatalog({ locale = "es" }: { locale?: Locale }) {
+  const fallback = `${homePath(locale)}#activities`;
   const href = useSyncExternalStore(
     subscribe,
-    () => catalogReturnHref(document.referrer, window.location.origin) ?? fallback,
+    () => catalogReturnHref(document.referrer, window.location.origin, locale) ?? fallback,
     () => fallback,
   );
   return (
     <Link className="public-back" href={href} prefetch={false}>
-      <span aria-hidden="true">←</span> Volver a la agenda
+      <span aria-hidden="true">←</span> {messages(locale).detail.back}
     </Link>
   );
 }
