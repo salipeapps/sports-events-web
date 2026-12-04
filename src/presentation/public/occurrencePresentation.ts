@@ -146,3 +146,11 @@ export function displayTitle(
 ): string {
   return (locale === "en" && occurrence.titleTranslations?.en) || occurrence.title;
 }
+
+/** Language of `displayTitle`: the catalogue title is published in Spanish; only the EN translation is English. */
+export function displayTitleLang(
+  occurrence: Pick<PublicOccurrence, "titleTranslations">,
+  locale: Locale = defaultLocale,
+): Locale {
+  return locale === "en" && occurrence.titleTranslations?.en ? "en" : "es";
+}

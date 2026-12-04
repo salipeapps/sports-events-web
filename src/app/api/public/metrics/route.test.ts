@@ -51,4 +51,31 @@ describe("outbound beacon endpoint (#53)", () => {
     expect((await POST(request)).status).toBe(status);
     expect(info).not.toHaveBeenCalled();
   });
+
+  it("stops reading a streamed body without Content-Length once it exceeds the limit", async () => {
+    vi.stubEnv("PUBLIC_METRICS_MODE", "log");
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    let pulled = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(256).fill(120));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request("http://127.0.0.1/api/public/metrics", {
+      method: "POST",
+      body: stream,
+      headers: { "sec-fetch-site": "same-origin" },
+      duplex: "half",
+    } as RequestInit);
+    expect(request.headers.get("content-length")).toBeNull();
+    expect((await POST(request)).status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(10);
+    expect(info).not.toHaveBeenCalled();
+  });
 });

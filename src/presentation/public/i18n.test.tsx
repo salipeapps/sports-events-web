@@ -88,7 +88,8 @@ describe("ES/EN interface (#53)", () => {
   it("never reinterprets the activity language and marks untranslated editorial text", () => {
     const html = renderToStaticMarkup(<OccurrenceDetail occurrence={occurrence} locale="en" />);
     expect(html).toContain("TEST · Albufera trail");
-    expect(html).toContain("Original title: TEST · Ruta por la Albufera");
+    expect(html).toContain('<h1 id="occurrence-title">TEST · Albufera trail</h1>');
+    expect(html).toContain('Original title: <span lang="es">TEST · Ruta por la Albufera</span>');
     // The activity is taught in Spanish even though the interface is English.
     expect(html).toContain("Language of the activity</dt><dd>Spanish</dd>");
     // No English level was published: the Spanish one is shown and labelled, never translated.
@@ -96,6 +97,18 @@ describe("ES/EN interface (#53)", () => {
     expect(html).toContain("Hiking boots");
     expect(html).toContain("€5.00 · per session");
     expect(html).not.toMatch(/Inscripción|Precio|Nivel por confirmar/);
+  });
+
+  it("marks a Spanish title shown as fallback on English pages so it is not read as English", () => {
+    const untranslated = { ...occurrence, titleTranslations: undefined };
+    expect(renderToStaticMarkup(<OccurrenceDetail occurrence={untranslated} locale="en" />)).toContain(
+      '<h1 id="occurrence-title" lang="es">TEST · Ruta por la Albufera</h1>',
+    );
+    expect(renderToStaticMarkup(<OccurrenceCard occurrence={untranslated} locale="en" />)).toMatch(
+      /class="public-card-title" href="[^"]+" lang="es">TEST · Ruta por la Albufera</,
+    );
+    // Spanish pages inherit lang="es" from the document: no redundant attribute.
+    expect(renderToStaticMarkup(<OccurrenceCard occurrence={untranslated} />)).not.toContain('lang="es"');
   });
 
   it("links English cards to English detail pages and keeps Spanish rendering unchanged", () => {

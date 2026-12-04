@@ -6,6 +6,7 @@ import {
   categoryLabel,
   currentPrices,
   displayTitle,
+  displayTitleLang,
   languageLabel,
   localizedText,
   locationRoleLabel,
@@ -126,6 +127,7 @@ export function OccurrenceDetail({ occurrence, locale = "es" }: { occurrence: De
   const locations = orderedLocations(occurrence.locations);
   const excursion = locations.some((location) => location.role === "destination");
   const title = displayTitle(occurrence, locale);
+  const titleLang = displayTitleLang(occurrence, locale);
   const english = occurrence.titleTranslations?.en;
   return (
     <article className="public-detail" aria-labelledby="occurrence-title">
@@ -133,7 +135,9 @@ export function OccurrenceDetail({ occurrence, locale = "es" }: { occurrence: De
         <span>{categoryLabel(occurrence.category, locale)}</span>
         <span className="public-freshness">{occurrence.status === "in_progress" ? t.inProgress : t.upcoming}</span>
       </div>
-      <h1 id="occurrence-title">{title}</h1>
+      <h1 id="occurrence-title" lang={titleLang === locale ? undefined : titleLang}>
+        {title}
+      </h1>
       {locale === "es" && english && english !== occurrence.title && (
         <p className="public-detail-translation">
           {t.translatedTitle}
@@ -143,7 +147,7 @@ export function OccurrenceDetail({ occurrence, locale = "es" }: { occurrence: De
       {locale === "en" && title !== occurrence.title && (
         <p className="public-detail-translation">
           {t.originalTitle}
-          {occurrence.title}
+          <span lang="es">{occurrence.title}</span>
         </p>
       )}
       <p className="public-organizer">

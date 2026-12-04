@@ -6,6 +6,7 @@ import {
   categoryLabel,
   currentPrices,
   displayTitle,
+  displayTitleLang,
   languageLabel,
   localizedText,
   locationRoleLabel,
@@ -27,6 +28,7 @@ export function OccurrenceCard({ occurrence, locale = "es" }: { occurrence: Publ
   const prices = currentPrices(occurrence);
   const href = occurrenceHref(occurrence.id, locale);
   const title = displayTitle(occurrence, locale);
+  const titleLang = displayTitleLang(occurrence, locale);
   const level = localizedText(occurrence.level, locale);
   return (
     <article className="public-occurrence" aria-labelledby={`activity-${occurrence.id}`}>
@@ -35,7 +37,7 @@ export function OccurrenceCard({ occurrence, locale = "es" }: { occurrence: Publ
         <span className="public-freshness">{t.upcoming}</span>
       </div>
       <h3 id={`activity-${occurrence.id}`}>
-        <a className="public-card-title" href={href}>
+        <a className="public-card-title" href={href} lang={titleLang === locale ? undefined : titleLang}>
           {title}
         </a>
       </h3>
