@@ -1,8 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthConfig } from "@/config/env";
+import { localeHeader } from "@/presentation/public/i18n";
+
+const englishPath = /^\/en(?:\/|$)/;
 
 export async function proxy(request: NextRequest) {
+  // Interface language for the root layout's `<html lang>`; a client-sent value is never trusted.
+  request.headers.delete(localeHeader);
+  const { pathname } = request.nextUrl;
+  if (englishPath.test(pathname)) request.headers.set(localeHeader, "en");
+  if (!/^\/(admin|admin-access|auth)(?:\/|$)/.test(pathname)) return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
   const config = getAuthConfig();
   if (config) {
@@ -30,4 +39,15 @@ export async function proxy(request: NextRequest) {
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
-export const config = { matcher: ["/admin/:path*", "/admin-access/:path*", "/auth/:path*"] };
+export const config = {
+  matcher: [
+    "/admin/:path*",
+    "/admin-access/:path*",
+    "/auth/:path*",
+    // Public pages only need the interface-language header (no session, no private cache headers).
+    "/",
+    "/actividades/:path*",
+    "/en",
+    "/en/:path*",
+  ],
+};

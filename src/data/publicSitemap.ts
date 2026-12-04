@@ -5,9 +5,22 @@ import { getPublicCatalogConfig, type CatalogEnvironment } from "@/config/public
 import { indexableOrigin } from "@/config/seo";
 import type { PublicCatalogRepository } from "@/domain/publicCatalog";
 import { SupabasePublicCatalogRepository } from "@/integrations/catalog/supabaseCatalog";
+import { recordPublicReadFailure } from "@/integrations/metrics/publicMetrics";
+import { contractOf } from "@/data/publicCatalogProvider";
+import { homePath, locales, occurrencePath } from "@/presentation/public/i18n";
 
 const maxPages = 5;
 const windowDays = 31;
+
+/** One entry per interface language, each listing both languages as hreflang alternates. */
+function localized(
+  origin: string,
+  path: (locale: "es" | "en") => string,
+  extra: Partial<MetadataRoute.Sitemap[number]>,
+) {
+  const languages = Object.fromEntries(locales.map((locale) => [locale, `${origin}${path(locale)}`]));
+  return locales.map((locale) => ({ url: `${origin}${path(locale)}`, ...extra, alternates: { languages } }));
+}
 
 /**
  * Sitemap of what is actually publishable right now: the home plus each projected, current
@@ -23,7 +36,7 @@ export async function buildSitemap(
 ): Promise<MetadataRoute.Sitemap> {
   const origin = indexableOrigin(environment);
   if (!origin) return [];
-  const entries: MetadataRoute.Sitemap = [{ url: `${origin}/`, changeFrequency: "daily" }];
+  const entries: MetadataRoute.Sitemap = localized(origin, homePath, { changeFrequency: "daily" });
   const config = repository ? null : getPublicCatalogConfig(environment);
   const source = repository ?? (config ? new SupabasePublicCatalogRepository(config) : null);
   if (!source) return entries;
@@ -40,13 +53,16 @@ export async function buildSitemap(
       for (const item of result.items) {
         if (seen.has(item.id)) continue;
         seen.add(item.id);
-        entries.push({ url: `${origin}/actividades/${item.id}`, lastModified: item.updatedAt });
+        entries.push(
+          ...localized(origin, (locale) => occurrencePath(locale, item.id), { lastModified: item.updatedAt }),
+        );
       }
       if (!result.nextCursor) break;
       query.cursor = result.nextCursor;
     }
-  } catch {
+  } catch (error) {
     // A partial catalogue is acceptable; an invented or stale one is not. Keep what was read.
+    recordPublicReadFailure("sitemap", error, contractOf(config));
   }
   return entries;
 }

@@ -305,3 +305,51 @@ test("desktop keeps the filters expanded without a toggle", async ({ page }) => 
   await expect(page.getByRole("form", { name: "Filtrar actividades" })).toBeVisible();
   await expect(page.locator(".public-filter-panel > summary")).toBeHidden();
 });
+
+test("ES/EN interface: lang, language switch, English detail URL, outbound beacon without PII (#53)", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  await page.goto("/?periodo=finde");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.getByRole("link", { name: "View this page in English" }).click();
+  await expect(page).toHaveURL(/\/en\?periodo=finde#activities$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your next planstarts here.");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("This weekend");
+
+  await page.goto("/en");
+  await expect(page.getByRole("article")).toHaveCount(24);
+  const first = page.getByRole("article").first();
+  await expect(first).toContainText("Departure");
+  await expect(first).toContainText("Price to be confirmed");
+  await first.getByRole("link", { name: /View full details/ }).click();
+  await expect(page).toHaveURL(`/en/activities/${id}`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  const detail = page.getByRole("article");
+  await expect(detail).toContainText("The excursion destination is not the meeting point");
+  await expect(detail).toContainText("does not book places");
+
+  // The outbound click is reported as a visit to the organiser: enumerations and the public UUID only.
+  await page.route("https://example.org/**", (route) => route.fulfill({ status: 200, body: "organiser" }));
+  const beacon = page.waitForRequest((request) => request.url().endsWith("/api/public/metrics"));
+  await detail.getByRole("link", { name: /Check registration/ }).click();
+  const sent = await beacon;
+  expect(JSON.parse(sent.postData() ?? "{}")).toEqual({
+    event: "outbound_click",
+    locale: "en",
+    occurrence: id,
+    kind: "registration",
+    channel: "LINK",
+    surface: "detail",
+  });
+  expect(sent.postData()).not.toContain("example.org");
+
+  // A visitor-sent locale header cannot relabel the Spanish page.
+  await page.setExtraHTTPHeaders({ "x-moumeet-locale": "en" });
+  await page.goto(`/actividades/${id}`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  const missing = await page.goto("/en/activities/00000000-0000-4000-8000-0000000000ff");
+  expect(missing?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "This activity is not available" })).toBeVisible();
+});

@@ -7,6 +7,7 @@ import {
   isCatalogMaxPrice,
   isCatalogSearchText,
 } from "@/domain/publicCatalog";
+import { defaultLocale, homePath, intlLocale, messages, type Locale } from "./i18n";
 
 export { catalogCategories, catalogLanguages };
 
@@ -64,7 +65,10 @@ export interface CatalogFilters {
 }
 
 const periods: CatalogPeriod[] = ["hoy", "manana", "finde"];
-const periodLabels: Record<CatalogPeriod, string> = { hoy: "Hoy", manana: "Mañana", finde: "Este fin de semana" };
+function periodLabel(period: CatalogPeriod, locale: Locale): string {
+  const text = messages(locale).home;
+  return { hoy: text.today, manana: text.tomorrow, finde: text.thisWeekend }[period];
+}
 export const emptyFilters: CatalogFilters = {
   q: null,
   categorias: [],
@@ -81,6 +85,8 @@ export interface CatalogScope {
   month?: string | null;
   period?: CatalogPeriod | null;
   filters?: CatalogFilters;
+  /** Interface language of the link; search parameters are shared by both languages. */
+  locale?: Locale;
 }
 
 export interface CatalogSelection {
@@ -240,7 +246,11 @@ export function periodRange(period: CatalogPeriod, anchor: Date): { from: Date; 
   return { from: day(6 - wd), to: day(8 - wd) };
 }
 
-export function selectCatalog(params: CatalogSearchParams, now = new Date()): CatalogSelection | null {
+export function selectCatalog(
+  params: CatalogSearchParams,
+  now = new Date(),
+  locale: Locale = defaultLocale,
+): CatalogSelection | null {
   const p = parts(now);
   const currentMonth = monthKey(+p.year, +p.month);
   const month = params.month ?? null;
@@ -297,12 +307,12 @@ export function selectCatalog(params: CatalogSearchParams, now = new Date()): Ca
     tail,
     hasTail,
     label: period
-      ? periodLabels[period]
+      ? periodLabel(period, locale)
       : month
-        ? new Intl.DateTimeFormat("es-ES", { timeZone: zone, month: "long", year: "numeric" }).format(
+        ? new Intl.DateTimeFormat(intlLocale[locale], { timeZone: zone, month: "long", year: "numeric" }).format(
             madridMidnight(year, selectedMonth, 15),
           )
-        : "Próximos 7 días",
+        : messages(locale).home.next7,
   };
 }
 
@@ -320,6 +330,7 @@ export function catalogHref(
     month = null,
     period = null,
     filters = emptyFilters,
+    locale = defaultLocale,
   } = typeof scope === "string" || scope === null ? { month: scope } : scope;
   const params = new URLSearchParams();
   if (month) params.set("month", month);
@@ -328,20 +339,34 @@ export function catalogHref(
   if (cursor) params.set("cursor", cursor);
   if (at) params.set("at", at);
   if (tail) params.set("tail", "1");
-  return params.size ? `/?${params}#activities` : "/#activities";
+  return `${homePath(locale)}${params.size ? `?${params}` : ""}#activities`;
 }
 
 /**
  * Catalogue URL a visitor came from, so "Volver a la agenda" keeps month, period, filters and
  * page. Only a same-origin home URL qualifies; its query is revalidated by the home itself.
  */
-export function catalogReturnHref(referrer: string, origin: string): string | null {
+export function catalogReturnHref(referrer: string, origin: string, locale: Locale = defaultLocale): string | null {
   if (!referrer) return null;
   try {
     const url = new URL(referrer);
-    if (url.origin !== origin || url.pathname !== "/") return null;
-    return `/${url.search}#activities`;
+    if (url.origin !== origin || url.pathname !== homePath(locale)) return null;
+    return `${homePath(locale)}${url.search}#activities`;
   } catch {
     return null;
   }
+}
+
+/** Shape of a search for usage metrics: period kind, page and filter dimension names, never values. */
+export function catalogMetricShape(selection: CatalogSelection | null): {
+  scope: "none" | "week" | "month" | CatalogPeriod;
+  page: "first" | "next";
+  dimensions: string[];
+} {
+  if (!selection) return { scope: "none", page: "first", dimensions: [] };
+  return {
+    scope: selection.month ? "month" : (selection.period ?? "week"),
+    page: selection.query.cursor || selection.tail ? "next" : "first",
+    dimensions: [...new Set(filterEntries(selection.filters).map(([name]) => name))],
+  };
 }

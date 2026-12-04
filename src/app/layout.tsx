@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { indexableOrigin } from "@/config/seo";
+import { localeHeader, messages } from "@/presentation/public/i18n";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -19,14 +21,20 @@ export async function generateMetadata(): Promise<Metadata> {
       default: "Sports Events",
       template: "%s | Sports Events",
     },
-    description: "Actividades deportivas para participar en Valencia y alrededores, verificadas con su organizador.",
+    description: messages("es").site.description,
     ...(origin ? { metadataBase: new URL(origin) } : { robots: { index: false, follow: false } }),
   };
 }
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+/**
+ * `<html lang>` follows the interface language: the proxy marks `/en` routes and strips the header
+ * everywhere else, so a visitor cannot relabel a Spanish page. The activity's own language is
+ * independent and never derived from it.
+ */
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const lang = (await headers()).get(localeHeader) === "en" ? "en" : "es";
   return (
-    <html className={manrope.variable} lang="es">
+    <html className={manrope.variable} lang={lang}>
       <body>{children}</body>
     </html>
   );

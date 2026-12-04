@@ -34,6 +34,7 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3122",
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_offline_catalog",
         ADMIN_DEV_AUTH_MODE: "disabled",
+        PUBLIC_METRICS_MODE: "log",
       },
     },
   ],

@@ -25,8 +25,18 @@ const maxBytes = 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cursorPattern = /^[A-Za-z0-9_-]{1,2048}$/;
 
+/**
+ * Coarse failure cause for operational logs (#53): an enumeration or HTTP status class, never a URL,
+ * body, header or key. `contract` means the projection answered with something the Web does not accept.
+ */
+export type CatalogReadCause =
+  "config" | "http_4xx" | "http_5xx" | "timeout" | "network" | "too_large" | "malformed" | "contract" | "none";
+
 export class CatalogReadError extends Error {
-  constructor(public readonly code: "INVALID_REQUEST" | "NOT_FOUND" | "READ_UNAVAILABLE" | "INCOMPATIBLE_CONTRACT") {
+  constructor(
+    public readonly code: "INVALID_REQUEST" | "NOT_FOUND" | "READ_UNAVAILABLE" | "INCOMPATIBLE_CONTRACT",
+    public readonly reason: CatalogReadCause = code === "INCOMPATIBLE_CONTRACT" ? "contract" : "none",
+  ) {
     super(code);
   }
 }
@@ -366,7 +376,7 @@ export function decodeCatalogDetail(
 async function readBoundedJson(response: Response): Promise<unknown> {
   if (Number(response.headers.get("content-length")) > maxBytes || !response.body) {
     await response.body?.cancel();
-    throw new CatalogReadError("READ_UNAVAILABLE");
+    throw new CatalogReadError("READ_UNAVAILABLE", "too_large");
   }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -376,7 +386,7 @@ async function readBoundedJson(response: Response): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) throw new CatalogReadError("READ_UNAVAILABLE");
+      if (size > maxBytes) throw new CatalogReadError("READ_UNAVAILABLE", "too_large");
       chunks.push(value);
     }
     const bytes = new Uint8Array(size);
@@ -412,7 +422,7 @@ export class SupabasePublicCatalogRepository implements PublicCatalogRepository 
         (url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname))
       )
     ) {
-      throw new CatalogReadError("READ_UNAVAILABLE");
+      throw new CatalogReadError("READ_UNAVAILABLE", "config");
     }
   }
 
@@ -464,12 +474,16 @@ export class SupabasePublicCatalogRepository implements PublicCatalogRepository 
             : response.status === 404 && detail
               ? "NOT_FOUND"
               : "READ_UNAVAILABLE",
+          response.status >= 500 ? "http_5xx" : response.status >= 400 ? "http_4xx" : "malformed",
         );
       }
       return decode(await readBoundedJson(response));
     } catch (error) {
       if (error instanceof CatalogReadError) throw error;
-      throw new CatalogReadError("READ_UNAVAILABLE");
+      throw new CatalogReadError(
+        "READ_UNAVAILABLE",
+        controller.signal.aborted ? "timeout" : error instanceof SyntaxError ? "malformed" : "network",
+      );
     } finally {
       clearTimeout(timeout);
     }

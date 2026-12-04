@@ -1,28 +1,45 @@
 "use client";
 import { useState } from "react";
 import type { PublicRegistration } from "@/domain/registration";
+import { messages, type Locale } from "./i18n";
 
-export function RegistrationAction({ registration, title }: { registration: PublicRegistration; title: string }) {
+export function RegistrationAction({
+  registration,
+  title,
+  locale = "es",
+  tracking = {},
+}: {
+  registration: PublicRegistration;
+  title: string;
+  locale?: Locale;
+  /** Outbound metric attributes (`data-outbound-*`); they carry no destination or contact data. */
+  tracking?: Record<string, string>;
+}) {
   const [message, setMessage] = useState("");
+  const text = messages(locale).registration;
   if (registration.method === "WHATSAPP")
     return (
       <div>
-        <span>Reservar por WhatsApp: {registration.destination}</span>
+        <span>
+          {text.whatsapp}
+          {registration.destination}
+        </span>
         <button
           type="button"
-          aria-label={`Copiar número de WhatsApp: ${title}`}
+          aria-label={`${text.copyAria}: ${title}`}
+          {...tracking}
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(registration.destination);
-              setMessage("Número copiado. Abre WhatsApp para contactar con el organizador.");
+              setMessage(text.copied);
             } catch {
-              setMessage("No se pudo copiar. Puedes copiar manualmente el número mostrado.");
+              setMessage(text.copyFailed);
             }
           }}
         >
-          Copiar número
+          {text.copy}
         </button>
-        <small>Solo se copia el número publicado. No se abre WhatsApp ni se confirma una reserva.</small>
+        <small>{text.copyNote}</small>
         <p role="status">{message}</p>
       </div>
     );
@@ -32,10 +49,9 @@ export function RegistrationAction({ registration, title }: { registration: Publ
       : registration.method === "PHONE"
         ? `tel:${registration.destination}`
         : `mailto:${registration.destination}`;
-  const label =
-    registration.method === "WEB" ? "Ir a inscripción" : registration.method === "PHONE" ? "Llamar" : "Enviar correo";
+  const label = registration.method === "WEB" ? text.web : registration.method === "PHONE" ? text.phone : text.email;
   return (
-    <a href={href} rel="noreferrer" aria-label={`${label}: ${title}`}>
+    <a href={href} rel="noreferrer" aria-label={`${label}: ${title}`} {...tracking}>
       {label}
     </a>
   );
