@@ -396,3 +396,44 @@ Suggested panels once logs are drained (no dashboard is created by this change):
 
 No migration, ACL, flag, secret or deployment is changed. Enabling `PUBLIC_METRICS_MODE` and the log
 drain in STAGING/PROD is a separate, authorized operation for the pilot with real data.
+
+### Activate metrics in STAGING (operator runbook)
+
+Run only with explicit authorization for the pilot with real data. It changes one variable in the
+**dedicated STAGING project's Production target** (`sports-events-web-staging`, branch `develop`) and
+redeploys; PROD, SQL, ACL and secrets are untouched. Replace `<staging-origin>` with the approved
+HTTPS `APP_ORIGIN`.
+
+1. **Preconditions.** The STAGING deployment is built from `develop` at or after `b2b6ba5` (#96) and
+   already serves the catalogue with `PUBLIC_CATALOG_MODE=supabase`. Note the deployed SHA.
+2. **Baseline.** In the project's Logs, search `MOUMEET_PUBLIC_READ_FAILURE` (always on since the
+   deploy). Investigate any line before enabling metrics.
+3. **Set the variable.** Settings → Environment Variables → `PUBLIC_METRICS_MODE` = `log`, target
+   **Production only** (never Preview/Development, never the original `sports-events-web` project).
+   With the CLI, first confirm the link points at the staging project (`vercel env ls production`),
+   then `vercel env add PUBLIC_METRICS_MODE production` and type `log` at the prompt.
+4. **Redeploy** the current Production deployment of `develop`; a variable change only applies to new
+   deployments.
+5. **Verify.**
+   - Open `<staging-origin>/` and `<staging-origin>/en` without signing in. Logs show
+     `MOUMEET_PUBLIC_METRIC event=catalog_view locale=es …` and `locale=en …`; a detail page writes
+     `event=detail_view`.
+   - On a detail page, follow the organiser link: the browser sends `POST /api/public/metrics` → `204`
+     with exactly six fields, and Logs show `event=outbound_click`.
+   - The endpoint rejects foreign or oversized beacons (expect `403`, then `413`):
+
+     ```powershell
+     curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "sec-fetch-site: cross-site" -H "content-type: application/json" -d "{}" <staging-origin>/api/public/metrics
+     curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "content-type: application/json" -d ("x" * 600) <staging-origin>/api/public/metrics
+     ```
+
+   - Metric lines contain no IP, user agent, cookie, query value or URL; `/robots.txt` still answers
+     `Disallow: /` (STAGING stays non-indexable).
+6. **Log drain (separate decision).** Vercel's platform request logs include the full path and query
+   string, so a drain should forward only function output matching `MOUMEET_PUBLIC_` (or filter at the
+   destination) to keep search text out of the metrics store. Log drains depend on the Vercel plan;
+   without one, read the Logs tab within its retention window.
+7. **Evidence.** Record the SHA, time, one sample line per event type and the `403`/`413` results on #53.
+
+**Rollback:** set `PUBLIC_METRICS_MODE=disabled` (or remove it) in the same target and redeploy. The
+beacon then answers `204` without writing; read diagnostics stay on. Nothing else needs reverting.
