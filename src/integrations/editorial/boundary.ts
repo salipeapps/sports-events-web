@@ -2,7 +2,11 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { isSafeRegistrationUrl } from "@/domain/registration";
-import { isApprovedStagingDeployment, workloadIdentityConfig, workloadToken } from "@/integrations/discovery/readApi";
+import {
+  isApprovedStagingDeployment,
+  workloadIdentityConfig,
+  workloadToken,
+} from "@/integrations/engine/workloadIdentity";
 import { getDiscoveryAccessToken, type DiscoveryTokenResult } from "@/integrations/auth/discoveryToken";
 import {
   composeTrustReason,

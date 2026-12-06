@@ -1,3 +1,8 @@
+> **Parcialmente obsoleto (#55 parte A).** Los pasos que activan `DISCOVERY_READ_MODE=staging` y el smoke
+> `GET /api/internal/discovery-read-smoke` describen la lectura Cloud Run retirada. La lectura vigente es
+> `SUPABASE_READ` ([discovery-supabase-read.md](discovery-supabase-read.md)). Los pasos 5-7 y su tabla de
+> variables solo se conservan como histórico de la vía de escritura/infra hasta la parte B.
+
 # STAGING activation gates — web #26 / engine #80
 
 Updated 2026-10-10. This is a **fail-closed handoff**, not proof of a deployed

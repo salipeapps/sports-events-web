@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { canAdmin } from "@/domain/adminAccess";
 import { getDiscoveryAccessToken, type DiscoveryTokenResult } from "@/integrations/auth/discoveryToken";
-import { isApprovedStagingDeployment, parseStageConfig, workloadToken } from "./readApi";
+import { isApprovedStagingDeployment, parseStageConfig, workloadToken } from "@/integrations/engine/workloadIdentity";
 
 export type CommandOperation = "rejection" | "promotion";
 export const rejectionReasons = ["UNSUITABLE_SOURCE", "OUT_OF_SCOPE", "DUPLICATE_SOURCE", "INVALID_SOURCE"] as const;
