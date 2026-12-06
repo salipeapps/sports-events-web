@@ -190,8 +190,7 @@ export function editorialConfig(env: NodeJS.ProcessEnv = process.env): Editorial
       /^(localhost|.*\.localhost|.*\.local)$/.test(url.hostname) ||
       /^[\d.]+$/.test(url.hostname) ||
       url.hostname.includes(":") ||
-      origin === env.ENGINE_STAGING_BASE_URL ||
-      origin === env.ENGINE_COMMAND_STAGING_BASE_URL
+      origin === env.ENGINE_STAGING_BASE_URL
     )
       fail("NOT_CONFIGURED");
     // Empty means the Engine does not enforce invoker IAM yet; any other value must name this origin exactly.

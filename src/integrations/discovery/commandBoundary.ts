@@ -10,7 +10,7 @@ import {
   DiscoveryCommandError,
   commandStatus,
   type CommandOperation,
-  type HttpDiscoveryCommandClient,
+  type DiscoveryCommandExecutor,
   validateCommand,
 } from "./commandApi";
 
@@ -69,13 +69,16 @@ const budget = new ActorCommandBudget();
 interface BoundaryDependencies {
   env: NodeJS.ProcessEnv;
   getAccess(): Promise<DiscoveryTokenResult>;
-  createClient(): HttpDiscoveryCommandClient;
+  createClient(): DiscoveryCommandExecutor;
+  /** Injectable for tests; production uses the closed gate from commandApi. */
+  commandsEnabled(operation: CommandOperation, env: NodeJS.ProcessEnv): boolean;
   budget: ActorCommandBudget;
 }
 const defaults: BoundaryDependencies = {
   env: process.env,
   getAccess: getDiscoveryAccessToken,
   createClient: createCommandClient,
+  commandsEnabled,
   budget,
 };
 
@@ -99,7 +102,7 @@ export async function handleDiscoveryCommand(
     });
   }
   try {
-    if ((operation !== "rejection" && operation !== "promotion") || !commandsEnabled(operation, deps.env))
+    if ((operation !== "rejection" && operation !== "promotion") || !deps.commandsEnabled(operation, deps.env))
       throw new DiscoveryCommandError("NOT_CONFIGURED");
     const url = new URL(request.url);
     const origin = deps.env.APP_ORIGIN!; // Deployment gate pins this exact trusted origin.
@@ -129,7 +132,7 @@ export async function handleDiscoveryCommand(
     const body = parseCommandJson(await boundedText(request.body, max));
     const key = request.headers.get("idempotency-key") ?? "";
     validateCommand(operation, id, key, body);
-    // The client validates the DTO/key and reverifies membership/bearer before forwarding.
+    // The executor must re-verify membership and the signed role on every attempt and replay.
     const result = await deps.createClient().execute(operation as CommandOperation, id, key, body);
     return output(result.receipt, 200, result.requestId);
   } catch (error) {

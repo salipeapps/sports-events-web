@@ -34,7 +34,6 @@ const env: NodeJS.ProcessEnv = {
   EDITORIAL_ENGINE_REVIEWED_SHA: "eb4f4f5604a27ec410cdb5342ea5ef89a8b4378c",
   EDITORIAL_ENGINE_STAGING_ORIGIN: engine,
   EDITORIAL_ENGINE_VERIFIED_ORIGIN: engine,
-  ENGINE_COMMAND_STAGING_BASE_URL: "https://writer.a.run.app",
   ENGINE_STAGING_BASE_URL: "https://reader.a.run.app",
 };
 const reject = { action: "REJECT", expectedVersion: 1, expectedRevision: 1, reason: "Expired official listing" };

@@ -36,7 +36,6 @@ const env: NodeJS.ProcessEnv = {
   EDITORIAL_TRUST_ENABLED: "enabled",
   EDITORIAL_ENGINE_TRUST_REVIEWED_SHA: editorialTrustReviewedSha,
   EDITORIAL_ORGANIZER_CREATION_ENABLED: "enabled",
-  ENGINE_COMMAND_STAGING_BASE_URL: "https://writer.a.run.app",
   ENGINE_STAGING_BASE_URL: "https://reader.a.run.app",
 };
 
