@@ -182,15 +182,8 @@ An operator's workstation, Supabase JWT and a URL alone do not provide
 the approved Vercel OIDC -> GCP IAM workload identity. Do not expose
 Cloud Run publicly or paste ID tokens into a terminal.
 
-Use the existing `sports-events-web`
-[STAGING read-smoke runbook](staging-discovery-activation.md) **only when
-the dedicated STAGING project's temporary route is separately approved
-and deployed**. Its `DISCOVERY_STAGING_SMOKE_ENABLED` flag is disabled
-by default; this PR does not enable it. From an authenticated browser on
-`https://sports-events-web-staging.vercel.app` with a verified invited
-`admin`, and separately `reviewer`, invoke same-origin:
-
-`GET /api/internal/discovery-read-smoke`.
+La ruta temporal `GET /api/internal/discovery-read-smoke` (lector Cloud Run) fue retirada en #55 parte A. La
+lectura Admin se verifica ahora con [discovery-supabase-read.md](discovery-supabase-read.md).
 
 The fixed evidence target is recovered Valencia execution
 `2c17a493-2f68-4e3e-a2bb-9d75bb7a4a06`, with 10 candidate identities,

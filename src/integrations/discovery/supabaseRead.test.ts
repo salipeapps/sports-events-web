@@ -3,7 +3,7 @@ import { candidate as baseCandidate } from "../../../e2e/fixtures/discovery-ui/c
 import type { DiscoveryTokenResult } from "@/integrations/auth/discoveryToken";
 import { getDiscoveryAccessToken } from "@/integrations/auth/discoveryToken";
 import { SupabaseDiscoveryReadRepository } from "./supabaseRead";
-import { getDiscoveryMode, getLiveDiscoveryRepository, workloadToken } from "./readApi";
+import { getDiscoveryMode, getLiveDiscoveryRepository } from "./readApi";
 import { commandsEnabled } from "./commandApi";
 
 vi.mock("server-only", () => ({}));
@@ -382,7 +382,6 @@ describe("SUPABASE_READ deployment selection", () => {
     expect(getDiscoveryMode()).toBe("SUPABASE_READ");
     await expect(getLiveDiscoveryRepository().candidates()).resolves.toHaveProperty("items");
     expect(f.fetcher.mock.calls.every(([url]) => String(url).startsWith(staging.NEXT_PUBLIC_SUPABASE_URL!))).toBe(true);
-    expect(workloadToken).toBeTypeOf("function"); // Historical transport is retained.
     expect(commandsEnabled("rejection", { ...staging, DISCOVERY_REJECTION_ENABLED: "enabled" })).toBe(false);
   });
   it.each([
