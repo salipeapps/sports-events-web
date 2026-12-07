@@ -1,3 +1,10 @@
+> **Transporte retirado (#55 parte B).** El transporte al writer Cloud Run (`ENGINE_COMMAND_*`,
+> `GCP_COMMAND_INVOKER_SERVICE_ACCOUNT_EMAIL`, `HttpDiscoveryCommandClient`) ya no existe y los comandos
+> están **deshabilitados y fail-closed** (`commandsEnabled` siempre `false`, UI de solo lectura). Se conservan
+> CSRF/origen, autorización por rol, presupuesto por actor, validación del payload, clave de idempotencia y
+> `DiscoveryReviewActions`; un futuro límite auditado debe implementar `DiscoveryCommandExecutor`. El resto
+> de este documento (cuota de comandos) es histórico.
+
 # Authoritative command admission: BFF integration (#41)
 
 Status: offline integration, 2026-10-16. **NO-GO for real writes.** Both command flags stay `disabled` in `.env.example` and the admission attestation variables stay empty. No Vercel/Cloud Run setting, GCP resource, secret, IAM grant or PROD configuration is created or changed here. Real enablement requires the independent authorization of [Engine #87](https://github.com/salipeapps/sports-events-engine/issues/87).

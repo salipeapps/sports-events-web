@@ -1,3 +1,10 @@
+> **Transporte retirado (#55 parte B).** El transporte al writer Cloud Run (`ENGINE_COMMAND_*`,
+> `GCP_COMMAND_INVOKER_SERVICE_ACCOUNT_EMAIL`, `HttpDiscoveryCommandClient`) ya no existe y los comandos
+> están **deshabilitados y fail-closed** (`commandsEnabled` siempre `false`, UI de solo lectura). Se conservan
+> CSRF/origen, autorización por rol, presupuesto por actor, validación del payload, clave de idempotencia y
+> `DiscoveryReviewActions`; un futuro límite auditado debe implementar `DiscoveryCommandExecutor`. El resto
+> de este documento (BFF de comandos) es histórico.
+
 # Private discovery command BFF v1 (#35)
 
 The server-only BFF implements the Engine [rejection v1](https://github.com/salipeapps/sports-events-engine/blob/develop/docs/discovery-rejection-api-v1.md) and [promotion v1](https://github.com/salipeapps/sports-events-engine/blob/develop/docs/discovery-promotion-api-v1.md) contracts. Its gated [confirmation UX (#36)](discovery-review-ux.md) reuses these boundaries. Engine #87 owns writer provisioning, activation approval, shared ingress throttling, bounded live smoke and rollback. This change does not authorize activation, deployment, remote DB grants or mutations.
