@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { isAsciiReason } from "@/domain/editorialImport";
+import { decodeReason, isAsciiReason } from "@/domain/editorialImport";
 import { isSafeRegistrationUrl } from "@/domain/registration";
 import {
   isApprovedStagingDeployment,
@@ -335,7 +335,8 @@ export async function handleEditorialB1(
     if ((operation !== "import" && !isUuid(candidateId)) || (operation === "import" && candidateId !== null))
       fail("INVALID_REQUEST");
     validateRequest(request, operation === "inspect" ? "GET" : "POST", deps.env);
-    let rawBody: string | undefined, action: string | undefined, type: string | undefined, reason: string | undefined;
+    let rawBody: string | undefined, action: string | undefined, type: string | undefined;
+    let reasonHeaders: Record<string, string> = {};
     const key = request.headers.get("idempotency-key");
     if (operation !== "inspect") {
       if (!isUuid(key)) fail("INVALID_REQUEST");
@@ -354,9 +355,13 @@ export async function handleEditorialB1(
           fail("INVALID_REQUEST");
       } else {
         if (!/^(application\/json|text\/csv)(?:;\s*charset=utf-8)?$/i.test(type)) fail("INVALID_REQUEST");
-        reason = request.headers.get("x-editorial-reason") ?? "";
-        // Non-ASCII in this header reaches the Engine corrupted (STAGING 10/12/2026: «ó» → «ï¿½»); never forward it.
-        if (!isValidReason(reason) || !isAsciiReason(reason)) fail("INVALID_REQUEST");
+        const plain = request.headers.get("x-editorial-reason");
+        const encoded = request.headers.get("x-editorial-reason-encoded");
+        if ((plain === null) === (encoded === null)) fail("INVALID_REQUEST");
+        // Non-ASCII in the plain header reaches the Engine corrupted (STAGING 10/12/2026: «ó» → «ï¿½»).
+        const reason = encoded === null ? (isAsciiReason(plain!) ? plain : null) : decodeReason(encoded);
+        if (!isValidReason(reason)) fail("INVALID_REQUEST");
+        reasonHeaders = encoded === null ? { "X-Editorial-Reason": plain! } : { "X-Editorial-Reason-Encoded": encoded };
         rawBody = await bounded(request, 262144);
       }
     }
@@ -366,7 +371,7 @@ export async function handleEditorialB1(
     if (operation !== "inspect") {
       headers["Idempotency-Key"] = key!;
       headers["Content-Type"] = type!;
-      if (reason !== undefined) headers["X-Editorial-Reason"] = reason;
+      Object.assign(headers, reasonHeaders);
     }
     const call: EngineCall = {
       method: operation === "inspect" ? "GET" : "POST",

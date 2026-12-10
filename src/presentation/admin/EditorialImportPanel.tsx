@@ -11,6 +11,7 @@ import {
   importRequiredFields,
   isImportReceipt,
   reasonError,
+  reasonHeader,
   type ImportFormat,
   type ImportReceipt,
 } from "@/domain/editorialImport";
@@ -114,7 +115,7 @@ export function EditorialImportPanel() {
         headers: {
           "Content-Type": importContentType[prepared.format] + "; charset=utf-8",
           "Idempotency-Key": key,
-          "X-Editorial-Reason": prepared.reason,
+          ...reasonHeader(prepared.reason),
         },
         body: prepared.content,
       });
@@ -224,7 +225,7 @@ export function EditorialImportPanel() {
           />
         </p>
         <p>
-          <label htmlFor="import-reason">Motivo editorial (obligatorio, una línea, sin tildes ni ñ)</label>
+          <label htmlFor="import-reason">Motivo editorial (obligatorio, una línea)</label>
           <input
             id="import-reason"
             required

@@ -268,6 +268,30 @@ describe("B1 deployment and request constraints", () => {
     );
   });
 
+  it("forwards an encoded import reason untouched", async () => {
+    const encoded = "UTF-8''Revisi%C3%B3n%20manual";
+    const admin = setup();
+    const response = await admin.run("import", request("import", "a,b\n", { "X-Editorial-Reason-Encoded": encoded }));
+    expect(response.status).toBe(200);
+    const headers = (admin.fetcher.mock.calls.at(-1)![1] as { headers: Record<string, string> }).headers;
+    expect(headers["X-Editorial-Reason-Encoded"]).toBe(encoded);
+    expect(headers).not.toHaveProperty("X-Editorial-Reason");
+  });
+
+  it.each<Record<string, string>>([
+    {},
+    { "X-Editorial-Reason": "Manual review", "X-Editorial-Reason-Encoded": "UTF-8''Manual" },
+    { "X-Editorial-Reason-Encoded": "UTF-8''a%F1o" },
+    { "X-Editorial-Reason-Encoded": "UTF-8''%20" },
+    { "X-Editorial-Reason-Encoded": "UTF-8''dos%0Alineas" },
+    { "X-Editorial-Reason-Encoded": "UTF-8''" + "x".repeat(1001) },
+  ])("rejects the import reason headers %j before calling the Engine", async (reasonHeaders) => {
+    const admin = setup();
+    const response = await admin.run("import", request("import", "a,b\n", reasonHeaders));
+    expect(response.status).toBe(400);
+    expect(admin.fetcher).not.toHaveBeenCalled();
+  });
+
   it("rejects a non-ASCII import reason before calling the Engine (STAGING: «ó» arrived as «ï¿½»)", async () => {
     const payload =
       "sourceId,externalId,sourceUrl,title,observedAt\n" +

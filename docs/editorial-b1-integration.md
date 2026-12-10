@@ -20,15 +20,15 @@ No se muestran fixtures ni se anuncia éxito antes de recibir el recibo del Engi
   No inventa precios, idioma ni categoría por defecto. Aprobación ≠ publicación.
   El backend revalida membresía viva, contexto editorial, revisión y revocación;
   no se acepta ID de actor, roles o tokens desde el formulario.
-- `POST /api/internal/editorial/imports`: JSON/CSV acotado, encabezados
-  `Idempotency-Key` y `X-Editorial-Reason`. UI en `/admin/editorial/import` (solo admin): carga o pega
-  el fichero, prevalida los límites del parser del Engine, exige revisión y confirmación explícitas, reintenta
-  un resultado incierto con la misma clave y enlaza cada candidato del recibo `IMPORTED_FOR_REVIEW`. El motivo
-  viaja en cabecera, así que se limita a una línea de ASCII imprimible, en la pantalla y en el BFF
-  (`INVALID_REQUEST` sin llamar al Engine). Latin-1 no es seguro: en STAGING (10/12/2026) «ó» llegó al Engine
-  como «ï¿½» (U+FFFD, información perdida). Admitir tildes exige cambiar el contrato del Engine (motivo en el
-  cuerpo o codificación RFC 8187). El endpoint está protegido por rol admin y la misma
-  puerta de activación.
+- `POST /api/internal/editorial/imports`: JSON/CSV acotado, encabezado `Idempotency-Key` y el motivo en
+  exactamente uno de `X-Editorial-Reason` o `X-Editorial-Reason-Encoded`. UI en `/admin/editorial/import` (solo
+  admin): carga o pega el fichero, prevalida los límites del parser del Engine, exige revisión y confirmación
+  explícitas, reintenta un resultado incierto con la misma clave y enlaza cada candidato del recibo
+  `IMPORTED_FOR_REVIEW`. Una cabecera no es un canal UTF-8 (en STAGING, 10/12/2026, «ó» llegó como «ï¿½»), así que
+  `X-Editorial-Reason` solo admite ASCII imprimible y cualquier otro texto viaja codificado según RFC 8187
+  (`UTF-8''…`, sports-events-engine#387). El BFF valida la codificación y la reenvía sin tocarla; si es inválida,
+  responde `INVALID_REQUEST` sin llamar al Engine. Un Engine sin #387 rechaza los motivos con tildes sin escribir
+  nada y sigue aceptando los ASCII. El endpoint está protegido por rol admin y la misma puerta de activación.
 - Protección de origen y Host estrictos en POST, token Auth verificado de
   Supabase, JWT del usuario verificado solo server-side sobre HTTPS,
   validación de body/esquema, lectura acotada, sin redirección/caché,
