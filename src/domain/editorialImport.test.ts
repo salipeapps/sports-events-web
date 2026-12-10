@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkImport, isImportReceipt, reasonError } from "./editorialImport";
+import { checkImport, decodeReason, isImportReceipt, reasonError, reasonHeader } from "./editorialImport";
 
 const row = {
   sourceId: "11111111-1111-4111-8111-111111111111",
@@ -63,17 +63,53 @@ describe("checkImport CSV", () => {
 });
 
 describe("reasonError", () => {
-  it("accepts a single printable ASCII line", () => {
-    expect(reasonError("Importacion revisada del dataset de diciembre: ano, senal (QA #101)")).toBeNull();
-  });
-
-  // Latin-1 reached the Engine as U+FFFD mojibake in STAGING (10/12/2026), so accents are rejected too.
-  it.each(["", "dos\nlineas", "Importación", "año", "coste 5 €", "guion — largo", "😀", "x".repeat(1001)])(
-    "rejects %j",
+  it.each(["Importacion revisada (QA #101)", "Importación año €", "guion — largo 😀", "€".repeat(1000)])(
+    "accepts the single line %j",
     (reason) => {
-      expect(reasonError(reason)).not.toBeNull();
+      expect(reasonError(reason)).toBeNull();
     },
   );
+
+  it.each(["", "dos\nlineas", "medio emoji \ud83d", "x".repeat(1001)])("rejects %j", (reason) => {
+    expect(reasonError(reason)).not.toBeNull();
+  });
+});
+
+describe("reason headers", () => {
+  it("keeps ASCII in the plain header, literally", () => {
+    expect(reasonHeader("Reviewed 100% 'ok' %C3%B3")).toEqual({ "X-Editorial-Reason": "Reviewed 100% 'ok' %C3%B3" });
+  });
+
+  it("sends anything else as an RFC 8187 value", () => {
+    expect(reasonHeader("Importación año €")).toEqual({
+      "X-Editorial-Reason-Encoded": "UTF-8''Importaci%C3%B3n%20a%C3%B1o%20%E2%82%AC",
+    });
+    expect(reasonHeader("ñ ('*')")).toEqual({
+      "X-Editorial-Reason-Encoded": "UTF-8''%C3%B1%20%28%27%2A%27%29",
+    });
+  });
+
+  it("round-trips", () => {
+    const reason = "Revisión (año) 100% — 😀 !#$&+-.^_`|~";
+    expect(decodeReason(reasonHeader(reason)["X-Editorial-Reason-Encoded"])).toBe(reason);
+  });
+
+  it.each([
+    "",
+    "Reviewed",
+    "ISO-8859-1''a%F1o",
+    "UTF-8'es'Reviewed",
+    "UTF-8''a%F1o",
+    "UTF-8''a%C3",
+    "UTF-8''%C0%AF",
+    "UTF-8''%ED%A0%80",
+    "UTF-8''a%",
+    "UTF-8''two words",
+    "UTF-8''it's",
+    "UTF-8''año",
+  ])("refuses to decode %j", (value) => {
+    expect(decodeReason(value)).toBeNull();
+  });
 });
 
 describe("isImportReceipt", () => {

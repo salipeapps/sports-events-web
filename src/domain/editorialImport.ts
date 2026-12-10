@@ -155,22 +155,41 @@ export function checkImport(format: ImportFormat, text: string): ImportCheck {
 }
 
 /**
- * The reason travels in the `X-Editorial-Reason` header, so it must be a single line of printable ASCII.
- * Latin-1 is NOT safe: in STAGING (10/12/2026) an «ó» sent by the browser reached the Engine as «ï¿½» — the
- * byte was decoded as UTF-8 on the Vercel/Next side, replaced by U+FFFD and lost. Accents need an Engine
- * contract change (reason in the body or RFC 8187 encoding), not a looser check here.
+ * The reason travels in a header, and a header is not a UTF-8 channel: in STAGING (10/12/2026) an «ó» sent as-is
+ * reached the Engine as «ï¿½». So `X-Editorial-Reason` only takes printable ASCII and any other text travels in
+ * `X-Editorial-Reason-Encoded` as an RFC 8187 ext-value (Engine contract, sports-events-engine#387).
  */
-/** Printable ASCII only; shared by the screen and the BFF so a header can never corrupt the audit trail. */
 export function isAsciiReason(reason: string): boolean {
   return /^[\x20-\x7e]*$/.test(reason);
+}
+
+/** ASCII keeps the plain header, which an Engine without #387 also understands. */
+export function reasonHeader(reason: string): Record<string, string> {
+  if (isAsciiReason(reason)) return { "X-Editorial-Reason": reason };
+  // encodeURIComponent leaves ' ( ) * as they are, and RFC 8187 does not allow them.
+  const encoded = encodeURIComponent(reason).replace(
+    /['()*]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
+  );
+  return { "X-Editorial-Reason-Encoded": "UTF-8''" + encoded };
+}
+
+/** Same strictness as the Engine; null when the value is not a well-formed UTF-8 ext-value. */
+export function decodeReason(value: string): string | null {
+  const match = /^UTF-8''((?:%[0-9A-F]{2}|[A-Z0-9!#$&+.^_`|~-])*)$/i.exec(value);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 export function reasonError(reason: string): string | null {
   if (!reason) return "Escribe el motivo de la importación.";
   if (reason.length > importMaxReason) return `El motivo no puede superar ${importMaxReason} caracteres.`;
   if (/[\x00-\x1f\x7f]/.test(reason)) return "El motivo debe ser una sola línea, sin caracteres de control.";
-  if (!isAsciiReason(reason))
-    return "Escribe el motivo sin tildes, ñ ni símbolos (solo ASCII): el Engine no los recibe intactos en esta cabecera.";
+  if (/\p{Surrogate}/u.test(reason)) return "El motivo contiene un carácter incompleto; vuelve a escribirlo.";
   return null;
 }
 
