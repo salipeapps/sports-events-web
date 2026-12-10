@@ -12,7 +12,7 @@ describe("EditorialImportPanel initial state", () => {
   it("renders one import form that requires a reason", () => {
     expect(html.match(/<form/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Importación editorial"');
-    expect(html).toContain("Motivo editorial (obligatorio, una línea)");
+    expect(html).toContain("Motivo editorial (obligatorio, una línea, sin tildes ni ñ)");
     expect(html).toContain('accept=".json,.csv"');
   });
 

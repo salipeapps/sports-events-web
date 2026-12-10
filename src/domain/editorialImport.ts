@@ -155,15 +155,22 @@ export function checkImport(format: ImportFormat, text: string): ImportCheck {
 }
 
 /**
- * The reason travels in the `X-Editorial-Reason` header, so it must be a single line that a header can carry
- * (Latin-1: Spanish accents are fine, emojis or typographic symbols such as € or — are not).
+ * The reason travels in the `X-Editorial-Reason` header, so it must be a single line of printable ASCII.
+ * Latin-1 is NOT safe: in STAGING (10/12/2026) an «ó» sent by the browser reached the Engine as «ï¿½» — the
+ * byte was decoded as UTF-8 on the Vercel/Next side, replaced by U+FFFD and lost. Accents need an Engine
+ * contract change (reason in the body or RFC 8187 encoding), not a looser check here.
  */
+/** Printable ASCII only; shared by the screen and the BFF so a header can never corrupt the audit trail. */
+export function isAsciiReason(reason: string): boolean {
+  return /^[\x20-\x7e]*$/.test(reason);
+}
+
 export function reasonError(reason: string): string | null {
   if (!reason) return "Escribe el motivo de la importación.";
   if (reason.length > importMaxReason) return `El motivo no puede superar ${importMaxReason} caracteres.`;
   if (/[\x00-\x1f\x7f]/.test(reason)) return "El motivo debe ser una sola línea, sin caracteres de control.";
-  if (/[^\x20-\xff]/.test(reason))
-    return "El motivo solo admite letras latinas (con tildes y ñ); quita emojis o símbolos como € o —.";
+  if (!isAsciiReason(reason))
+    return "Escribe el motivo sin tildes, ñ ni símbolos (solo ASCII): el Engine no los recibe intactos en esta cabecera.";
   return null;
 }
 
