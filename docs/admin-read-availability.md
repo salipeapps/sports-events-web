@@ -7,7 +7,13 @@ Requirements: RF-12, RF-25, RF-33, RF-35, RF-37.
 
 [Engine H0](https://github.com/salipeapps/sports-events-engine/blob/develop/docs/hybrid-read-contract-v2.md)
 explicitly reserves the editorial `AdminRepository` models for
-[Engine #123](https://github.com/salipeapps/sports-events-engine/issues/123), which remains open.
+[Engine #123](https://github.com/salipeapps/sports-events-engine/issues/123). #123 closed on 24 October 2026
+having delivered only the editorial **commands** and the single-candidate inspection used by `/admin/editorial`
+(see [editorial-b1-integration.md](editorial-b1-integration.md)); it did not deliver any list read model.
+Update (10 December 2026): the B1 reads are now tracked in
+[Engine #382](https://github.com/salipeapps/sports-events-engine/issues/382) (candidates, activities,
+organizers, dashboard) and [Engine #383](https://github.com/salipeapps/sports-events-engine/issues/383)
+(sources, capture runs, requery/reprocess).
 [Engine #121](https://github.com/salipeapps/sports-events-engine/issues/121) implements nine B3
 Discovery RPCs, consumed separately by [Web #48](https://github.com/salipeapps/sports-events-web/issues/48).
 Those resources are not B1 event candidates, source configurations, capture runs or published activities.
@@ -50,11 +56,11 @@ It never renders a zero-filled metrics ring or treats a missing projection as an
   management. No frontend row filtering confers access.
 - Every remote mutation method fails with `WRITE_UNAVAILABLE`; existing server actions still verify
   identity and capability first. No buttons or forms for publication or source/budget changes appear
-  on unavailable screens. Commands remain scoped to Web #34/Engine #123.
+  on unavailable screens. Commands remain scoped to Web #34 and Engine #382/#383.
 
 ## Required contract before a real B1 adapter
 
-Engine #123 must approve versioned allowlisted DTOs for each method above, including field semantics,
+Engine #382/#383 must approve versioned allowlisted DTOs for each method above, including field semantics,
 role-dependent redaction, explicit empty/detail-not-found/error results, deterministic bounded
 pagination and filter binding. The existing B1 `PageResult` uses page/size/total; the B3 cursor contract
 cannot be substituted without an approved B1 pagination/aggregate decision. Never infer global totals

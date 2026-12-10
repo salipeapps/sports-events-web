@@ -9,7 +9,7 @@ async function unavailableCommand(): Promise<never> {
   throw new Error("WRITE_UNAVAILABLE");
 }
 
-/** H0 reserves these B1 read models for Engine #123. B3 is not a substitute. */
+/** No approved B1 read contract yet (Engine #382/#383; #123 delivered commands only). B3 is not a substitute. */
 export class UnavailableAdminRepository implements AdminRepository {
   getDashboardSummary = unavailableRead;
   listActivities = unavailableRead;
