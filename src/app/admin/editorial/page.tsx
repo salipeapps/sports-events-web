@@ -26,11 +26,16 @@ export default async function EditorialEntry({ searchParams }: { searchParams: P
         <p role="alert">El identificador debe ser un UUID válido.</p>
       ) : null}
       {session.role === "admin" ? (
-        <p>
-          <Link href="/admin/editorial/trust">
-            Confianza editorial: alias, canales oficiales y autoridad de ubicación
-          </Link>
-        </p>
+        <>
+          <p>
+            <Link href="/admin/editorial/import">Importar candidatos desde JSON o CSV</Link>
+          </p>
+          <p>
+            <Link href="/admin/editorial/trust">
+              Confianza editorial: alias, canales oficiales y autoridad de ubicación
+            </Link>
+          </p>
+        </>
       ) : null}
     </section>
   );

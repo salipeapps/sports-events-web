@@ -50,5 +50,7 @@ describe("AdminLayout", () => {
     expect(html).toContain("Reviewer");
     expect(html).toContain("Private content");
     expect(html).toContain("Solo admin");
+    // Organizadores has no page yet: it says so instead of looking like a broken link.
+    expect(html).toMatch(/Organizadores<\/span><small>Próximamente<\/small>/);
   });
 });

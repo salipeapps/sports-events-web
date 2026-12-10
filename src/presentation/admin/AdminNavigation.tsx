@@ -57,7 +57,7 @@ export function AdminNavigation({ session }: AdminNavigationProps) {
             key={item.id}
           >
             <span>{item.label}</span>
-            {!allowed ? <small>Solo admin</small> : null}
+            <small>{allowed ? "Próximamente" : "Solo admin"}</small>
           </span>
         );
       })}

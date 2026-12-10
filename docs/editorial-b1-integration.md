@@ -21,8 +21,11 @@ No se muestran fixtures ni se anuncia éxito antes de recibir el recibo del Engi
   El backend revalida membresía viva, contexto editorial, revisión y revocación;
   no se acepta ID de actor, roles o tokens desde el formulario.
 - `POST /api/internal/editorial/imports`: JSON/CSV acotado, encabezados
-  `Idempotency-Key` y `X-Editorial-Reason`. No hay UI pública de importación todavía;
-  el endpoint está protegido por rol admin y la misma puerta de activación.
+  `Idempotency-Key` y `X-Editorial-Reason`. UI en `/admin/editorial/import` (solo admin): carga o pega
+  el fichero, prevalida los límites del parser del Engine, exige revisión y confirmación explícitas, reintenta
+  un resultado incierto con la misma clave y enlaza cada candidato del recibo `IMPORTED_FOR_REVIEW`. El motivo
+  viaja en cabecera, así que se limita a una línea Latin-1. El endpoint está protegido por rol admin y la misma
+  puerta de activación.
 - Protección de origen y Host estrictos en POST, token Auth verificado de
   Supabase, JWT del usuario verificado solo server-side sobre HTTPS,
   validación de body/esquema, lectura acotada, sin redirección/caché,
