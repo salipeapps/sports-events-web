@@ -63,13 +63,17 @@ describe("checkImport CSV", () => {
 });
 
 describe("reasonError", () => {
-  it("accepts a single Latin-1 line with Spanish accents", () => {
-    expect(reasonError("Importación revisada del dataset de diciembre: año, señal")).toBeNull();
+  it("accepts a single printable ASCII line", () => {
+    expect(reasonError("Importacion revisada del dataset de diciembre: ano, senal (QA #101)")).toBeNull();
   });
 
-  it.each(["", "dos\nlíneas", "coste 5 €", "guion — largo", "😀", "x".repeat(1001)])("rejects %j", (reason) => {
-    expect(reasonError(reason)).not.toBeNull();
-  });
+  // Latin-1 reached the Engine as U+FFFD mojibake in STAGING (10/12/2026), so accents are rejected too.
+  it.each(["", "dos\nlineas", "Importación", "año", "coste 5 €", "guion — largo", "😀", "x".repeat(1001)])(
+    "rejects %j",
+    (reason) => {
+      expect(reasonError(reason)).not.toBeNull();
+    },
+  );
 });
 
 describe("isImportReceipt", () => {

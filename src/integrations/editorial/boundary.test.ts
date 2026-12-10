@@ -268,6 +268,20 @@ describe("B1 deployment and request constraints", () => {
     );
   });
 
+  it("rejects a non-ASCII import reason before calling the Engine (STAGING: «ó» arrived as «ï¿½»)", async () => {
+    const payload =
+      "sourceId,externalId,sourceUrl,title,observedAt\n" +
+      id +
+      ",case,https://example.org,Running,2026-10-05T12:00:00Z\n";
+    for (const reason of ["Revisión manual", "importaciï¿½n"]) {
+      const admin = setup();
+      const response = await admin.run("import", request("import", payload, { "X-Editorial-Reason": reason }));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ code: "INVALID_REQUEST" });
+      expect(admin.fetcher).not.toHaveBeenCalled();
+    }
+  });
+
   it("enforces action shape, category and candidate version", () => {
     expect(validateEditorialCommand(approve).action).toBe("APPROVE");
     for (const payload of [

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { isAsciiReason } from "@/domain/editorialImport";
 import { isSafeRegistrationUrl } from "@/domain/registration";
 import {
   isApprovedStagingDeployment,
@@ -354,7 +355,8 @@ export async function handleEditorialB1(
       } else {
         if (!/^(application\/json|text\/csv)(?:;\s*charset=utf-8)?$/i.test(type)) fail("INVALID_REQUEST");
         reason = request.headers.get("x-editorial-reason") ?? "";
-        if (!isValidReason(reason)) fail("INVALID_REQUEST");
+        // Non-ASCII in this header reaches the Engine corrupted (STAGING 10/12/2026: «ó» → «ï¿½»); never forward it.
+        if (!isValidReason(reason) || !isAsciiReason(reason)) fail("INVALID_REQUEST");
         rawBody = await bounded(request, 262144);
       }
     }

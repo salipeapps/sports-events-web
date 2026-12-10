@@ -224,7 +224,7 @@ export function EditorialImportPanel() {
           />
         </p>
         <p>
-          <label htmlFor="import-reason">Motivo editorial (obligatorio, una línea)</label>
+          <label htmlFor="import-reason">Motivo editorial (obligatorio, una línea, sin tildes ni ñ)</label>
           <input
             id="import-reason"
             required
