@@ -1,9 +1,7 @@
-> **Transporte retirado (#55 parte B).** El transporte al writer Cloud Run (`ENGINE_COMMAND_*`,
-> `GCP_COMMAND_INVOKER_SERVICE_ACCOUNT_EMAIL`, `HttpDiscoveryCommandClient`) ya no existe y los comandos
-> están **deshabilitados y fail-closed** (`commandsEnabled` siempre `false`, UI de solo lectura). Se conservan
-> CSRF/origen, autorización por rol, presupuesto por actor, validación del payload, clave de idempotencia y
-> `DiscoveryReviewActions`; un futuro límite auditado debe implementar `DiscoveryCommandExecutor`. El resto
-> de este documento (cuota de comandos) es histórico.
+> **Histórico (#55 parte B).** El writer Cloud Run y su admisión ya no existen. Los comandos de Discovery
+> van ahora por el runtime editorial del Engine (engine #384), que limita su propia concurrencia (429 con
+> `Retry-After: 1`); ver [discovery-command-bff.md](discovery-command-bff.md). El presupuesto por actor del
+> BFF sigue siendo solo una protección local. El resto de este documento es histórico.
 
 # Authoritative command admission: BFF integration (#41)
 

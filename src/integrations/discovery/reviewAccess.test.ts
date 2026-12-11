@@ -14,11 +14,11 @@ describe("server-derived decision affordances", () => {
       promotionEnabled: false,
     });
   });
-  it("keeps reviewers from promotion regardless of the gates", () => {
+  it("keeps reviewers from rejection and promotion regardless of the gates (engine #384)", () => {
     vi.mocked(commandsEnabled).mockReturnValue(true);
     expect(getDiscoveryReviewAccess({ role: "reviewer", subject: "verified", displayName: "Reviewer" })).toEqual({
       subject: "verified",
-      canReject: true,
+      canReject: false,
       canPromote: false,
       rejectionEnabled: true,
       promotionEnabled: true,

@@ -27,7 +27,8 @@ export type AdminAccessResult =
 
 const capabilitiesByRole: Record<AdminRole, readonly AdminCapability[]> = {
   admin: adminCapabilities,
-  reviewer: ["dashboard.view", "discovery.view", "discovery.reject", "catalog.review", "catalog.publish"],
+  // Discovery rejection and promotion are admin only: the Engine answers 403 to a reviewer (engine #384).
+  reviewer: ["dashboard.view", "discovery.view", "catalog.review", "catalog.publish"],
 };
 
 export class AdminAuthorizationError extends Error {

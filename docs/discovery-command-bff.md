@@ -1,9 +1,121 @@
-> **Transporte retirado (#55 parte B).** El transporte al writer Cloud Run (`ENGINE_COMMAND_*`,
-> `GCP_COMMAND_INVOKER_SERVICE_ACCOUNT_EMAIL`, `HttpDiscoveryCommandClient`) ya no existe y los comandos
-> están **deshabilitados y fail-closed** (`commandsEnabled` siempre `false`, UI de solo lectura). Se conservan
-> CSRF/origen, autorización por rol, presupuesto por actor, validación del payload, clave de idempotencia y
-> `DiscoveryReviewActions`; un futuro límite auditado debe implementar `DiscoveryCommandExecutor`. El resto
-> de este documento (BFF de comandos) es histórico.
+# Comandos de Discovery por el runtime editorial (engine #384)
+
+Desde #55 parte B el Admin no podía rechazar ni promover candidatas: el writer Cloud Run se retiró y
+`commandsEnabled` devolvía siempre `false`. El Engine expone ahora esos dos comandos en su runtime
+editorial ([contrato](https://github.com/salipeapps/sports-events-engine/blob/develop/docs/editorial-discovery-commands.md),
+[engine #384](https://github.com/salipeapps/sports-events-engine/issues/384)), y este BFF vuelve a
+enviarlos por ahí. **No reactiva el writer Cloud Run ni ninguna variable `ENGINE_COMMAND_*`.**
+
+## Qué cambia en Web
+
+| Pieza                                                                 | Comportamiento                                                                                            |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `commandsEnabled` (`commandApi.ts`)                                   | Delega en `editorialDiscoveryCommandsEnabled` (`integrations/editorial/boundary.ts`). Cerrado por defecto |
+| `createEditorialCommandClient` (`editorialCommandClient.ts`)          | El `DiscoveryCommandExecutor` real. Valida errores y recibos del Engine                                   |
+| `dispatchEditorialDiscoveryCommand` (`boundary.ts`)                   | Envía el comando por el **mismo transporte** que el resto de la API editorial                             |
+| `domain/adminAccess.ts`                                               | `discovery.reject` deja de estar en el rol `reviewer`: los dos comandos son solo de admin                 |
+| Ruta `/api/internal/discovery/candidates/{id}/{rejection\|promotion}` | `maxDuration = 60` (sonda de arranque 38 s + comando 12 s)                                                |
+| `DiscoveryReviewActions`                                              | Timeout del navegador de 58 s. Un reviewer ve que rechazo y promoción requieren el rol de administrador   |
+
+La ruta pública, el DTO, la clave de idempotencia, la protección CSRF/origen, el presupuesto por actor
+y la UI de confirmación no cambian.
+
+## Puerta de activación (apagada por defecto)
+
+Cada comando se abre por separado y solo si se cumplen **todas** estas condiciones:
+
+1. El despliegue STAGING aprobado (`isApprovedStagingDeployment`) y las puertas B1 de siempre
+   (`editorialB1Enabled`: `EDITORIAL_B1_ENABLED=enabled` y su SHA revisado).
+2. Una configuración editorial válida (`editorialConfig`): `EDITORIAL_ENGINE_STAGING_ORIGIN` igual a
+   `EDITORIAL_ENGINE_VERIFIED_ORIGIN` y, si el Engine exige IAM de invocación,
+   `EDITORIAL_ENGINE_ID_TOKEN_AUDIENCE` igual a ese origen.
+3. `EDITORIAL_ENGINE_DISCOVERY_REVIEWED_SHA=0a4d37e14c0ba8f45c5d174d12a05cb2a0a668f4`: el commit del
+   Engine que expone las rutas (#394), el que corre en `moumeet-editorial-staging` revisión `00042-vet`.
+   Una cadena SHA no certifica el artefacto desplegado; la imagen se comprueba en el acta del Engine.
+4. El interruptor propio de la operación: `EDITORIAL_DISCOVERY_REJECTION_ENABLED=enabled` y/o
+   `EDITORIAL_DISCOVERY_PROMOTION_ENABLED=enabled`.
+
+Si falta alguna, la UI queda en solo lectura y la ruta responde `404 NOT_CONFIGURED` antes de leer la
+sesión, pedir el token de invocación o llamar al Engine. Producción, previews y local siguen cerrados.
+Los flags del writer retirado (`DISCOVERY_REJECTION_ENABLED` / `DISCOVERY_PROMOTION_ENABLED`) no abren
+nada; si valen `enabled`, además apagan la lectura `SUPABASE_READ`.
+
+## Transporte
+
+`POST {EDITORIAL_ENGINE_STAGING_ORIGIN}/api/editorial/v1/discovery/candidates/{candidateId}/{rejection|promotion}`
+
+| Cabecera                     | Valor                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `Authorization`              | `Bearer <access token de Supabase del usuario>`, verificado por `getDiscoveryAccessToken`                                |
+| `X-Serverless-Authorization` | `Bearer <ID token>` (Vercel OIDC → STS → cuenta de invocación), solo si `EDITORIAL_ENGINE_ID_TOKEN_AUDIENCE` está puesto |
+| `Idempotency-Key`            | La clave que envía el navegador, tal cual. El BFF nunca la inventa ni la cambia                                          |
+| `Content-Type`               | `application/json`                                                                                                       |
+
+El cuerpo se reconstruye a partir del DTO ya validado, así que no viaja ninguna otra clave. Antes de
+enviar, el executor vuelve a leer la sesión: tiene que ser el mismo sujeto y seguir siendo admin, y la
+puerta y el origen se comprueban otra vez. Después manda una sonda de arranque sin el JWT del usuario
+(`/actuator/health/readiness`, 38 s) y luego **una sola** petición: sin redirecciones, `no-store`,
+12 s de timeout y sin reintentos automáticos. Cada llamada deja una línea
+`MOUMEET_EDITORIAL_ENGINE_CALL op=discovery.rejection|promotion` con IDs opacos, nunca con tokens ni
+cuerpos.
+
+## Respuestas
+
+| Engine                                                                | BFF                                                                                          |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `200` con recibo exacto                                               | `200` con los campos validados; `X-Request-ID` del Engine (o uno del BFF si no hay)          |
+| `400 INVALID_REQUEST`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`         | Mismo estado y código                                                                        |
+| `404 NOT_CONFIGURED` (flag del Engine apagado) / `404 NOT_FOUND`      | Mismo estado y código; la UI conserva la intención en el primer caso                         |
+| `409 REJECTION_CONFLICT` (rechazo) / `PROMOTION_CONFLICT` (promoción) | Mismo estado y código                                                                        |
+| `422` con el código de dominio de **esa** ruta                        | Mismo estado y código                                                                        |
+| `429 RATE_LIMITED` con `Retry-After: 1..86400`                        | `429` con el mismo `Retry-After` (el Engine manda `1`)                                       |
+| `503 WRITE_UNAVAILABLE`, timeout, reset o sonda fallida               | `503 WRITE_UNAVAILABLE`: resultado incierto, reintentar con la misma clave y el mismo cuerpo |
+| Cualquier otra cosa                                                   | `503 INCOMPATIBLE_CONTRACT`                                                                  |
+
+«Cualquier otra cosa» incluye: un código que no corresponde a ese estado o a esa ruta, campos de más
+en el error, un `requestId` que no es UUID o que no coincide con `X-Request-ID`, un `429` sin
+`Retry-After` válido, HTML de Cloud Run, una respuesta sin `no-store`, un éxito distinto de `200` y
+cualquier recibo que no cuadre. Rechazo: mismo `candidateId`, `reviewId` UUID,
+`reviewStatus=REJECTED`, el mismo `reasonCode` y `reviewerRef` igual al `sub` del usuario verificado.
+Promoción: mismo `candidateId`, `sourceId` y `reviewId` UUID y `reusedSource` booleano. Las fechas
+tienen que ser instantes ISO-8601. Los campos de más de un recibo válido se descartan.
+
+## Activación en Vercel (paso del operador)
+
+Esta PR no toca Vercel ni ninguna variable remota. Encender los comandos en
+`sports-events-web-staging` es un cambio operativo **con su propia autorización**, después de
+fusionar y desplegar `develop`:
+
+1. Comprobar que siguen puestas las variables editoriales de STAGING (`EDITORIAL_B1_ENABLED`,
+   `EDITORIAL_ENGINE_REVIEWED_SHA`, `EDITORIAL_ENGINE_STAGING_ORIGIN`,
+   `EDITORIAL_ENGINE_VERIFIED_ORIGIN`, `EDITORIAL_ENGINE_ID_TOKEN_AUDIENCE` y las de identidad
+   `GCP_WORKLOAD_PROVIDER_AUDIENCE`, `GCP_INVOKER_SERVICE_ACCOUNT_EMAIL`, `VERCEL_EXPECTED_OIDC_*`).
+2. Añadir `EDITORIAL_ENGINE_DISCOVERY_REVIEWED_SHA=0a4d37e14c0ba8f45c5d174d12a05cb2a0a668f4`.
+3. Añadir `EDITORIAL_DISCOVERY_REJECTION_ENABLED=enabled` y, si se autoriza también,
+   `EDITORIAL_DISCOVERY_PROMOTION_ENABLED=enabled`. Redesplegar.
+4. El primer rechazo o promoción real es otro paso, con su propia autorización y su acta.
+
+**Vuelta atrás:** poner el interruptor afectado en `disabled` y redesplegar. La UI vuelve a solo
+lectura y la ruta responde 404 antes de autenticar. La lectura de Discovery no depende de estos flags.
+
+## Pruebas (sin red)
+
+- `src/integrations/discovery/editorialCommandClient.test.ts`: puerta por operación y por entorno,
+  cabeceras y cuerpo exactos, una sola llamada tras la sonda, reviewer, cambio de sujeto o de rol y
+  puerta cerrada durante la petición, mapeo de todos los errores del Engine, `Retry-After`, contratos
+  incompatibles, timeout y reset, y que los logs no llevan tokens ni cuerpos.
+- `src/integrations/discovery/commandApi.test.ts`: CSRF/origen, DTO, clave, presupuesto por actor,
+  puerta cerrada por defecto y ruta real sin Auth ni HTTP.
+- `npm run test:e2e -- --config playwright.discovery.config.ts`: flujos de UI con el BFF simulado.
+
+Nada de esto llama al Engine real ni prueba los permisos de STAGING.
+
+---
+
+> **Histórico.** Lo que sigue describe el BFF original contra el writer Cloud Run (#35/#41), retirado en
+> #55 parte B. Sus variables `ENGINE_COMMAND_*` y `GCP_COMMAND_INVOKER_SERVICE_ACCOUNT_EMAIL` ya no existen.
+> Las reglas de CSRF, DTO, idempotencia y reintento siguen vigentes; el transporte y los roles son los de
+> arriba.
 
 # Private discovery command BFF v1 (#35)
 

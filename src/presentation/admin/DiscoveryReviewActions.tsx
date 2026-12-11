@@ -34,7 +34,13 @@ export function DiscoveryReviewActions({
           estado actual, sin aprobar ni crear una fuente B2.
         </p>
       ) : null}
-      {!access?.canPromote ? <p>La promoción B2 requiere el rol de administrador.</p> : null}
+      {!access?.canPromote ? (
+        <p>
+          {access?.canReject
+            ? "La promoción B2 requiere el rol de administrador."
+            : "El rechazo y la promoción B2 requieren el rol de administrador."}
+        </p>
+      ) : null}
       {candidate.classification?.kind !== "SUPPORTED_ADAPTER_CANDIDATE" ? (
         <p>Sin compatibilidad técnica acreditada: este candidato no puede promoverse.</p>
       ) : null}
@@ -195,7 +201,8 @@ function EnabledReviewActions({ candidate, access }: { candidate: DiscoveryCandi
           redirect: "error",
           headers: { "Content-Type": "application/json", "Idempotency-Key": intent.key },
           body: JSON.stringify(intent.body),
-          signal: AbortSignal.timeout(40000),
+          // The BFF may spend 38 s waking the editorial runtime plus 12 s on the command (route limit 60 s).
+          signal: AbortSignal.timeout(58000),
         },
       );
       const body = await response.json();

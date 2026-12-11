@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiscoveryTokenResult } from "@/integrations/auth/discoveryToken";
-import {
-  commandsEnabled,
-  createCommandClient,
-  validateCommand,
-  type PromotionCommand,
-  type RejectionReceipt,
-} from "./commandApi";
+import { commandsEnabled, validateCommand, type PromotionCommand, type RejectionReceipt } from "./commandApi";
 import { ActorCommandBudget, handleDiscoveryCommand } from "./commandBoundary";
 import { POST } from "@/app/api/internal/discovery/candidates/[id]/[operation]/route";
 
@@ -52,8 +46,7 @@ const receipt: RejectionReceipt = {
   reviewerRef: actor,
   reviewedAt: "2026-10-14T12:00:00Z",
 };
-// The Cloud Run writer transport is gone: the boundary is exercised with an injected executor, as a
-// future audited command boundary would be.
+// Boundary rules with an injected executor; the editorial transport itself is covered in editorialCommandClient.test.
 function setup(role: "admin" | "reviewer" = "admin") {
   const getAccess = vi
     .fn<() => Promise<DiscoveryTokenResult>>()
@@ -85,28 +78,28 @@ function req(
 }
 afterEach(() => vi.unstubAllEnvs());
 
-describe("command deployment gates (disabled, fail-closed)", () => {
-  it.each(["rejection", "promotion"] as const)("%s stays disabled for every flag and read mode", (operation) => {
-    for (const mode of ["demo", "SUPABASE_READ", "disabled", undefined])
-      expect(commandsEnabled(operation, { ...env, DISCOVERY_READ_MODE: mode })).toBe(false);
-    expect(commandsEnabled(operation, { NODE_ENV: "test" })).toBe(false);
-  });
+describe("command deployment gates (closed by default, fail-closed)", () => {
+  it.each(["rejection", "promotion"] as const)(
+    "%s stays disabled for legacy flags and every read mode",
+    (operation) => {
+      for (const mode of ["demo", "SUPABASE_READ", "disabled", undefined])
+        expect(commandsEnabled(operation, { ...env, DISCOVERY_READ_MODE: mode })).toBe(false);
+      expect(commandsEnabled(operation, { NODE_ENV: "test" })).toBe(false);
+    },
+  );
   it("the default boundary refuses before authenticating and never reports success", async () => {
     const getAccess = vi.fn();
+    const createClient = vi.fn();
     const result = await handleDiscoveryCommand(req(), id, "rejection", {
       env,
       getAccess,
-      createClient: createCommandClient,
+      createClient,
       commandsEnabled,
       budget: new ActorCommandBudget(),
     });
     expect(result.status).toBe(404);
     expect(getAccess).not.toHaveBeenCalled();
-  });
-  it("the default executor rejects instead of fabricating a receipt", async () => {
-    await expect(createCommandClient().execute("rejection", id, key, rejection)).rejects.toMatchObject({
-      code: "NOT_CONFIGURED",
-    });
+    expect(createClient).not.toHaveBeenCalled();
   });
   it("actual route touches neither Auth, DB nor HTTP", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch");
@@ -119,22 +112,23 @@ describe("command deployment gates (disabled, fail-closed)", () => {
   });
 });
 
-describe("command boundary rules kept for the future audited transport", () => {
-  it.each(["admin", "reviewer"] as const)(
-    "hands %s rejection to the executor and returns a safe receipt",
-    async (role) => {
-      const f = setup(role);
-      const result = await f.run();
-      expect(result.status).toBe(200);
-      expect(await result.json()).toEqual(receipt);
-      expect(f.execute).toHaveBeenCalledWith("rejection", id, key, rejection);
-    },
-  );
-  it("denies a reviewer promotion before dispatch", async () => {
+describe("command boundary rules", () => {
+  it("hands an admin rejection to the executor built for that access and returns a safe receipt", async () => {
+    const f = setup();
+    const result = await f.run();
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual(receipt);
+    expect(result.headers.get("X-Request-ID")).toBe(requestId);
+    expect(f.createClient).toHaveBeenCalledWith(expect.objectContaining({ subject: actor, role: "admin" }));
+    expect(f.execute).toHaveBeenCalledWith("rejection", id, key, rejection);
+  });
+  it("denies a reviewer rejection and promotion before dispatch (engine #384 is admin only)", async () => {
     const f = setup("reviewer");
+    expect((await f.run()).status).toBe(403);
     expect((await f.run(req(promotion, {}, req().url.replace("rejection", "promotion")), "promotion")).status).toBe(
       403,
     );
+    expect(f.createClient).not.toHaveBeenCalled();
     expect(f.execute).not.toHaveBeenCalled();
   });
   it.each(["UNAUTHENTICATED", "FORBIDDEN"] as const)("maps denied access %s without dispatch", async (code) => {

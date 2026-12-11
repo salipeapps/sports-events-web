@@ -449,6 +449,8 @@ interface EngineResult {
   status: number;
   ok: boolean;
   result: unknown;
+  /** Upstream response headers (`X-Request-ID`, `Retry-After`); `null` for a probe. */
+  headers: Headers | null;
   /** `performance.now()` when the call began, for the diagnostic line written by `settle`. */
   started: number;
 }
@@ -493,7 +495,7 @@ async function callEngine(
     if (call.probe) {
       await upstream.body?.cancel();
       recordEngineCall(call, phase, httpStatus, started);
-      return { status: upstream.status, ok: upstream.ok, result: null, started };
+      return { status: upstream.status, ok: upstream.ok, result: null, headers: null, started };
     }
     if (
       !/^application\/json(?:;|$)/i.test(upstream.headers.get("content-type") ?? "") ||
@@ -509,7 +511,7 @@ async function callEngine(
     }
     if (upstream.ok && upstream.status !== 200) fail("INCOMPATIBLE_CONTRACT");
     // Not logged here: the outcome is final only after the operation's own contract check (`settle`).
-    return { status: upstream.status, ok: upstream.ok, result, started };
+    return { status: upstream.status, ok: upstream.ok, result, headers: upstream.headers, started };
   } catch (error) {
     recordEngineCall(call, phase, httpStatus, started, error);
     throw error;
@@ -540,6 +542,9 @@ function engineCallOutcome(httpStatus: number | null, error: unknown): { outcome
   const code = error instanceof Error && isRecord(error.cause) ? error.cause.code : undefined;
   if (error instanceof TypeError)
     return { outcome: "network_error", cause: str(code) && errorCode.test(code) ? code : "none" };
+  // A typed contract error of another BFF (Discovery commands, #384) carries its closed `code`.
+  const own = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+  if (str(own) && errorCode.test(own)) return { outcome: "rejected", cause: own };
   return { outcome: "unexpected", cause: "none" };
 }
 
@@ -581,7 +586,7 @@ function recordEngineCall(
  * Turns an Engine answer into the BFF response and writes its diagnostic line with the FINAL outcome: a 200 whose
  * receipt or inspection fails the contract check, or a malformed error envelope, is logged as uncertain, never as ok.
  */
-function settle(call: EngineCall, upstream: EngineResult, finish: () => Response): Response {
+function settle<R>(call: EngineCall, upstream: EngineResult, finish: () => R): R {
   try {
     const response = finish();
     recordEngineCall(call, "response", upstream.status, upstream.started);
@@ -911,4 +916,115 @@ export async function handleEditorialOrganizerCreation(
   } catch (error) {
     return failure(error, requestId);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Discovery commands (Engine #384): rejection and promotion of discovered source candidates on the editorial runtime,
+// replacing the retired Cloud Run writer (#55 part B). Admin only (the Engine answers 403 to a reviewer). Same
+// origin, audience and invoker identity as every other editorial call. Separate, per-operation switches pinned to the
+// reviewed Engine commit that exposes the endpoints; all of them default to closed.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Engine `0a4d37e` (#394, engine #384): `POST /api/editorial/v1/discovery/candidates/{id}/{rejection|promotion}`. */
+export const editorialDiscoveryReviewedSha = "0a4d37e14c0ba8f45c5d174d12a05cb2a0a668f4";
+export type EditorialDiscoveryOperation = "rejection" | "promotion";
+const discoveryFlags: Record<EditorialDiscoveryOperation, string> = {
+  rejection: "EDITORIAL_DISCOVERY_REJECTION_ENABLED",
+  promotion: "EDITORIAL_DISCOVERY_PROMOTION_ENABLED",
+};
+
+/**
+ * Only the approved STAGING deployment with a valid editorial runtime configuration, the reviewed Engine commit and
+ * this operation's own switch. Production, previews and local development stay closed. The legacy writer flags
+ * (`DISCOVERY_REJECTION_ENABLED` / `DISCOVERY_PROMOTION_ENABLED`) never open anything here.
+ */
+export function editorialDiscoveryCommandsEnabled(operation: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (operation !== "rejection" && operation !== "promotion") return false;
+  if (
+    !editorialB1Enabled(env) ||
+    env.EDITORIAL_ENGINE_DISCOVERY_REVIEWED_SHA !== editorialDiscoveryReviewedSha ||
+    env[discoveryFlags[operation]] !== "enabled"
+  )
+    return false;
+  try {
+    editorialConfig(env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function editorialDiscoveryConfig(operation: EditorialDiscoveryOperation, env: NodeJS.ProcessEnv): EditorialConfig {
+  const config = editorialConfig(env);
+  if (!editorialDiscoveryCommandsEnabled(operation, env)) fail("NOT_CONFIGURED");
+  return config;
+}
+
+/** What the Discovery executor sees of an Engine answer: status, parsed JSON and the two headers it relays. */
+export interface EditorialDiscoveryAnswer {
+  status: number;
+  ok: boolean;
+  result: unknown;
+  requestId: string | null;
+  retryAfter: string | null;
+}
+export interface EditorialDiscoveryDispatch<T> {
+  operation: EditorialDiscoveryOperation;
+  candidateId: string;
+  key: string;
+  /** Exact JSON body, already validated by the Discovery BFF. */
+  body: string;
+  /** Turns the answer into the executor result; a throw is logged as the final (rejected) outcome. */
+  interpret(answer: EditorialDiscoveryAnswer, access: Access): T;
+}
+
+/**
+ * Sends ONE Discovery command through the editorial transport (user `Authorization`, `X-Serverless-Authorization`
+ * when invoker IAM is enforced, no redirects, `no-store`, 12 s budget after a readiness probe, no automatic retry).
+ * The live session is reread and must be the same admin that the Discovery BFF authorized; the gate and origin are
+ * rechecked after that latency, so a switch closed meanwhile dispatches nothing.
+ */
+export async function dispatchEditorialDiscoveryCommand<T>(
+  authorized: Access,
+  dispatch: EditorialDiscoveryDispatch<T>,
+  deps: Dependencies = defaults,
+): Promise<{ value: T; requestId: string }> {
+  const requestId = randomUUID();
+  const config = editorialDiscoveryConfig(dispatch.operation, deps.env);
+  if (!isUuid(dispatch.candidateId) || !isUuid(dispatch.key)) fail("INVALID_REQUEST");
+  const current = await deps.getAccess();
+  if (current.status === "denied") fail(current.code);
+  if (current.subject !== authorized.subject) fail("UNAUTHENTICATED");
+  // Engine `asVerifiedAdmin`: a reviewer is refused on both commands; never spend a call on it.
+  if (current.role !== "admin") fail("FORBIDDEN");
+  if (editorialDiscoveryConfig(dispatch.operation, deps.env).origin !== config.origin) fail("NOT_CONFIGURED");
+  const trace = {
+    requestId,
+    op: "discovery." + dispatch.operation,
+    commandKey: dispatch.key,
+    target: dispatch.candidateId,
+  };
+  await warmEngine(deps, config, current, trace);
+  const call: EngineCall = {
+    method: "POST",
+    path: "/api/editorial/v1/discovery/candidates/" + dispatch.candidateId + "/" + dispatch.operation,
+    headers: { "Idempotency-Key": dispatch.key, "Content-Type": "application/json" },
+    body: dispatch.body,
+    timeoutMs: upstreamTimeoutMs("command"),
+    maxBytes: 8192,
+    trace,
+  };
+  const upstream = await callEngine(deps, config, current, call);
+  const value = settle(call, upstream, () =>
+    dispatch.interpret(
+      {
+        status: upstream.status,
+        ok: upstream.ok,
+        result: upstream.result,
+        requestId: upstream.headers?.get("x-request-id") ?? null,
+        retryAfter: upstream.headers?.get("retry-after") ?? null,
+      },
+      current,
+    ),
+  );
+  return { value, requestId };
 }
