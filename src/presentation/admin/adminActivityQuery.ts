@@ -26,8 +26,8 @@ export interface ActivityQueryState {
 export const activityTabs: Array<{ id: ActivityTab; label: string; statuses: EditorialStatus[] }> = [
   { id: "published", label: "Publicadas", statuses: ["published"] },
   { id: "candidates", label: "Candidatas", statuses: ["candidate"] },
-  { id: "review", label: "Revisión", statuses: ["review", "blocked"] },
-  { id: "cancelled", label: "Canceladas", statuses: ["cancelled"] },
+  { id: "review", label: "Revisión", statuses: ["review", "blocked", "accepted"] },
+  { id: "cancelled", label: "Canceladas", statuses: ["cancelled", "suspended"] },
   { id: "archived", label: "Archivadas", statuses: ["archived", "rejected"] },
 ];
 

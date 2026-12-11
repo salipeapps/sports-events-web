@@ -21,7 +21,9 @@ export const editorialStatuses = [
   "candidate",
   "review",
   "blocked",
+  "accepted",
   "published",
+  "suspended",
   "rejected",
   "cancelled",
   "archived",
@@ -287,7 +289,7 @@ export interface PublishedOccurrence {
 
 export type PublicationPolicy = "capture_only" | "capture_and_evaluate" | "human_review" | "auto_publish";
 
-export type SourceStatus = "active" | "paused" | "blocked" | "proposed";
+export type SourceStatus = "active" | "paused" | "blocked" | "proposed" | "retired";
 
 export interface SourceDiscoveryOrigin {
   candidateId: string;
@@ -300,7 +302,8 @@ export interface SourceConfig {
   id: string;
   name: string;
   type: string;
-  priority: "P1" | "P2" | "P3";
+  /** Fixture-only editorial priority; the Engine B2 contract does not model it. */
+  priority?: "P1" | "P2" | "P3";
   status: SourceStatus;
   coverage: string[];
   accessMethod: string;
@@ -318,14 +321,15 @@ export interface SourceConfig {
   notes: string[];
 }
 
-export type RunStatus = "queued" | "running" | "succeeded" | "partial" | "failed";
+export type RunStatus = "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
 
 export interface RunCounters {
   discovered: number;
   created: number;
   updated: number;
   discarded: number;
-  review: number;
+  /** The Engine does not model a review counter: unknown, never 0. */
+  review: FieldValue<number>;
 }
 
 export interface EngineRun {

@@ -213,7 +213,7 @@ export function AdminSourcesCatalog({
                       <td>{run.counters.created}</td>
                       <td>{run.counters.updated}</td>
                       <td>{run.counters.discarded}</td>
-                      <td>{run.counters.review}</td>
+                      <td>{displayField(run.counters.review)}</td>
                       <td>{formatMoney(run.cost)}</td>
                       <td>
                         <RunStatus run={run} />
@@ -321,7 +321,7 @@ export function AdminRunsCatalog({
                     <td>{run.counters.created}</td>
                     <td>{run.counters.updated}</td>
                     <td>{run.counters.discarded}</td>
-                    <td>{run.counters.review}</td>
+                    <td>{displayField(run.counters.review)}</td>
                     <td>{formatMoney(run.cost)}</td>
                     <td>
                       <RunStatus run={run} />
@@ -383,7 +383,8 @@ export function AdminSourceDetail({ source, runs }: { source: SourceConfig; runs
         <div>
           <h1>{source.name}</h1>
           <p>
-            {source.type} · {source.id} · Prioridad {source.priority}
+            {source.type} · {source.id}
+            {source.priority ? ` · Prioridad ${source.priority}` : null}
           </p>
         </div>
         <SourceStatus source={source} />
@@ -494,7 +495,7 @@ export function AdminRunDetail({
             ["Nuevos", String(run.counters.created)],
             ["Actualizados", String(run.counters.updated)],
             ["Descartados", String(run.counters.discarded)],
-            ["Revisión", String(run.counters.review)],
+            ["Revisión", displayField(run.counters.review)],
           ]}
         />
         <DetailSection

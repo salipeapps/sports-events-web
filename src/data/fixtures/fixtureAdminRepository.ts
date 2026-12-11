@@ -876,8 +876,22 @@ export class FixtureAdminRepository implements AdminRepository {
     return clone(this.sources);
   }
 
-  async listRuns(): Promise<EngineRun[]> {
-    return clone(this.runs);
+  async getSource(sourceId: string): Promise<SourceConfig | null> {
+    const source = this.sources.find((item) => item.id === sourceId);
+    return source ? clone(source) : null;
+  }
+
+  async listRuns(filters: { sourceId?: string } = {}): Promise<EngineRun[]> {
+    return clone(
+      this.runs.filter(
+        (run) => !filters.sourceId || (run.sourceId.state === "known" && run.sourceId.value === filters.sourceId),
+      ),
+    );
+  }
+
+  async getRun(runId: string): Promise<EngineRun | null> {
+    const run = this.runs.find((item) => item.id === runId);
+    return run ? clone(run) : null;
   }
 
   private requireCandidate(candidateId: string): AdminCandidate {

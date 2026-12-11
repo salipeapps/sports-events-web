@@ -1,4 +1,5 @@
 import type { AdminRepository } from "@/data/adminRepository";
+import { AdminReadError } from "@/domain/adminRead";
 import type { ActivityCategory, EditorialStatus } from "@/domain/admin";
 import {
   candidateTabs,
@@ -87,7 +88,11 @@ export async function loadActivityCatalog(
 
   const [initialPage, sources, organizers, summary] = await Promise.all([
     listMethod(query.filters),
-    repository.listSources(),
+    // Sources are Admin-only (B2): a reviewer still gets the catalog, just without the source filter options.
+    repository.listSources().catch((error: unknown) => {
+      if (error instanceof AdminReadError && error.code === "FORBIDDEN") return [];
+      throw error;
+    }),
     repository.listOrganizers(),
     repository.getDashboardSummary(),
   ]);
