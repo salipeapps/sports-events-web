@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { editorialDiscoveryCommandsEnabled } from "@/integrations/editorial/boundary";
 
 export type CommandOperation = "rejection" | "promotion";
 export const rejectionReasons = ["UNSUITABLE_SOURCE", "OUT_OF_SCOPE", "DUPLICATE_SOURCE", "INVALID_SOURCE"] as const;
@@ -53,7 +54,7 @@ export class DiscoveryCommandError extends Error {
   constructor(
     readonly code: CommandErrorCode,
     readonly requestId: string = randomUUID(),
-    // Delta-seconds hint for RATE_LIMITED, verified from the writer or the local backstop.
+    // Delta-seconds hint for RATE_LIMITED, verified from the Engine (1 s) or the local backstop (60 s).
     readonly retryAfter: number = 60,
   ) {
     super(code);
@@ -89,7 +90,7 @@ function object(value: unknown): Record<string, unknown> {
 function exact(value: Record<string, unknown>, keys: string[]) {
   if (Object.keys(value).length !== keys.length || keys.some((key) => !Object.hasOwn(value, key))) fail();
 }
-const promotionKeys = [
+export const promotionKeys = [
   "expectedReviewStatus",
   "expectedClassificationVersion",
   "sourceName",
@@ -176,18 +177,16 @@ export function validateCommand(
 }
 
 /**
- * Commands are disabled (#55 part B). The Cloud Run writer transport (Vercel OIDC → Google STS/IAM →
- * `X-Serverless-Authorization`) was retired; a command can only be re-enabled by a new, audited boundary
- * that implements `DiscoveryCommandExecutor`. Until then every gate is closed, the UI is read-only and
- * the route fails closed before authenticating anything.
+ * Commands travel through the editorial runtime (engine #384), never through the Cloud Run writer retired in #55 part
+ * B. Each operation opens only on the approved STAGING deployment, with the editorial runtime configured, the reviewed
+ * Engine commit pinned and its own Web switch (`EDITORIAL_DISCOVERY_REJECTION_ENABLED` /
+ * `EDITORIAL_DISCOVERY_PROMOTION_ENABLED`), both closed by default. Production, previews and local stay closed.
  */
-export function commandsEnabled(_operation: CommandOperation, _env: NodeJS.ProcessEnv = process.env): boolean {
-  void _operation;
-  void _env;
-  return false;
+export function commandsEnabled(operation: CommandOperation, env: NodeJS.ProcessEnv = process.env): boolean {
+  return editorialDiscoveryCommandsEnabled(operation, env);
 }
 
-/** The only seam a future audited command boundary has to implement. */
+/** The seam the command transport implements (`createEditorialCommandClient`). */
 export interface DiscoveryCommandExecutor {
   execute(
     operation: "rejection",
@@ -207,15 +206,6 @@ export interface DiscoveryCommandExecutor {
     key: string,
     input: unknown,
   ): Promise<{ receipt: RejectionReceipt | PromotionReceipt; requestId: string }>;
-}
-
-/** No transport exists: never reports success. */
-export function createCommandClient(): DiscoveryCommandExecutor {
-  return {
-    async execute(): Promise<never> {
-      return fail("NOT_CONFIGURED");
-    },
-  } as DiscoveryCommandExecutor;
 }
 
 export async function boundedText(body: ReadableStream<Uint8Array> | null, limit: number): Promise<string> {

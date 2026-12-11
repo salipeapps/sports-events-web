@@ -6,13 +6,13 @@ import { getDiscoveryAccessToken, type DiscoveryTokenResult } from "@/integratio
 import {
   boundedText,
   commandsEnabled,
-  createCommandClient,
   DiscoveryCommandError,
   commandStatus,
   type CommandOperation,
   type DiscoveryCommandExecutor,
   validateCommand,
 } from "./commandApi";
+import { createEditorialCommandClient } from "./editorialCommandClient";
 
 // Flat primitive DTO grammar. Parsing each key independently rejects duplicate keys,
 // including escaped aliases, rather than silently accepting JSON.parse's last value.
@@ -49,7 +49,7 @@ export function parseCommandJson(text: string): Record<string, unknown> {
 }
 
 // Bounded per-instance abuse backstop, never a quota authority and never a fallback:
-// the only shared admission is Engine's, inside the writer (#41 / Engine #102).
+// the Engine bounds its own concurrent commands per instance (engine #384, 429 with `Retry-After: 1`).
 export class ActorCommandBudget {
   private readonly actors = new Map<string, { until: number; count: number }>();
   constructor(private readonly now = Date.now) {}
@@ -69,15 +69,15 @@ const budget = new ActorCommandBudget();
 interface BoundaryDependencies {
   env: NodeJS.ProcessEnv;
   getAccess(): Promise<DiscoveryTokenResult>;
-  createClient(): DiscoveryCommandExecutor;
-  /** Injectable for tests; production uses the closed gate from commandApi. */
+  createClient(access: Extract<DiscoveryTokenResult, { status: "authorized" }>): DiscoveryCommandExecutor;
+  /** Injectable for tests; production uses the gate from commandApi (closed unless STAGING opts in). */
   commandsEnabled(operation: CommandOperation, env: NodeJS.ProcessEnv): boolean;
   budget: ActorCommandBudget;
 }
 const defaults: BoundaryDependencies = {
   env: process.env,
   getAccess: getDiscoveryAccessToken,
-  createClient: createCommandClient,
+  createClient: createEditorialCommandClient,
   commandsEnabled,
   budget,
 };
@@ -132,8 +132,9 @@ export async function handleDiscoveryCommand(
     const body = parseCommandJson(await boundedText(request.body, max));
     const key = request.headers.get("idempotency-key") ?? "";
     validateCommand(operation, id, key, body);
-    // The executor must re-verify membership and the signed role on every attempt and replay.
-    const result = await deps.createClient().execute(operation as CommandOperation, id, key, body);
+    // The executor rereads the live session (same subject, admin) on every attempt and replay; the Engine verifies
+    // the JWT and the membership again, before and after writing.
+    const result = await deps.createClient(access).execute(operation as CommandOperation, id, key, body);
     return output(result.receipt, 200, result.requestId);
   } catch (error) {
     const safe = error instanceof DiscoveryCommandError ? error : new DiscoveryCommandError("WRITE_UNAVAILABLE");

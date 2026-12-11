@@ -22,6 +22,13 @@ describe("admin authorization", () => {
     expect(canAdmin("admin", "settings.manage")).toBe(true);
   });
 
+  it("keeps Discovery rejection and promotion admin-only, as the Engine does (engine #384)", () => {
+    expect(canAdmin("reviewer", "discovery.reject")).toBe(false);
+    expect(canAdmin("reviewer", "discovery.promote")).toBe(false);
+    expect(canAdmin("admin", "discovery.reject")).toBe(true);
+    expect(canAdmin("admin", "discovery.promote")).toBe(true);
+  });
+
   it("provides a server-side guard for sensitive operations", () => {
     expect(() => requireAdminCapability(reviewer, "sources.manage")).toThrow(AdminAuthorizationError);
   });
