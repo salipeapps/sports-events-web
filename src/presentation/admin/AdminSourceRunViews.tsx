@@ -188,6 +188,7 @@ export function AdminSourcesCatalog({
                   <th>Nuevos</th>
                   <th>Actualizados</th>
                   <th>Descartados</th>
+                  <th>Fallidos</th>
                   <th>Revisión</th>
                   <th>Coste</th>
                   <th>Estado</th>
@@ -212,7 +213,8 @@ export function AdminSourcesCatalog({
                       <td>{formatDuration(run.durationSeconds)}</td>
                       <td>{run.counters.created}</td>
                       <td>{run.counters.updated}</td>
-                      <td>{run.counters.discarded}</td>
+                      <td>{displayField(run.counters.discarded)}</td>
+                      <td>{displayField(run.counters.failed)}</td>
                       <td>{displayField(run.counters.review)}</td>
                       <td>{formatMoney(run.cost)}</td>
                       <td>
@@ -296,6 +298,7 @@ export function AdminRunsCatalog({
                   <th>Nuevos</th>
                   <th>Actualizados</th>
                   <th>Descartados</th>
+                  <th>Fallidos</th>
                   <th>Revisión</th>
                   <th>Coste / consumo</th>
                   <th>Estado</th>
@@ -320,7 +323,8 @@ export function AdminRunsCatalog({
                     <td>{formatDuration(run.durationSeconds)}</td>
                     <td>{run.counters.created}</td>
                     <td>{run.counters.updated}</td>
-                    <td>{run.counters.discarded}</td>
+                    <td>{displayField(run.counters.discarded)}</td>
+                    <td>{displayField(run.counters.failed)}</td>
                     <td>{displayField(run.counters.review)}</td>
                     <td>{formatMoney(run.cost)}</td>
                     <td>
@@ -494,7 +498,8 @@ export function AdminRunDetail({
             ["Detectados", String(run.counters.discovered)],
             ["Nuevos", String(run.counters.created)],
             ["Actualizados", String(run.counters.updated)],
-            ["Descartados", String(run.counters.discarded)],
+            ["Descartados", displayField(run.counters.discarded)],
+            ["Fallidos", displayField(run.counters.failed)],
             ["Revisión", displayField(run.counters.review)],
           ]}
         />

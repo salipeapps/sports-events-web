@@ -627,10 +627,12 @@ function validateRunShape(value: unknown): string[] {
   if (!isRecord(value.counters)) {
     errors.push("run.counters must be an object");
   } else {
-    for (const counter of ["discovered", "created", "updated", "discarded"] as const) {
+    for (const counter of ["discovered", "created", "updated"] as const) {
       validateNonNegativeInteger(value.counters[counter], `run.counters.${counter}`, errors);
     }
-    validateFieldValue(value.counters.review, "run.counters.review", errors, validateNonNegativeInteger);
+    for (const counter of ["discarded", "failed", "review"] as const) {
+      validateFieldValue(value.counters[counter], `run.counters.${counter}`, errors, validateNonNegativeInteger);
+    }
   }
 
   return errors;

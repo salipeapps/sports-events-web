@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  activityListStatuses,
   known,
   unknown,
   type ActivityCategory,
@@ -287,7 +288,9 @@ function run(value: unknown): EngineRun {
       discovered: int(counters.discovered),
       created: int(counters.created),
       updated: int(counters.updated),
-      discarded: int(counters.failed),
+      // The Engine does not count editorial discards; its `failed` counter is capture/processing failures.
+      discarded: unknown("not_provided"),
+      failed: known(int(counters.failed)),
       review: unknown("not_provided"),
     },
     cost: unknown("not_applicable"),
@@ -300,11 +303,16 @@ function dashboard(body: Record<string, unknown>): DashboardSummary {
   const metrics = obj(body.metrics);
   const candidateCounts = obj(body.candidateStatusCounts);
   const publicationCounts = obj(body.publicationStatusCounts);
-  const distribution = new Map<EditorialStatus, number>();
-  for (const [status, web] of Object.entries(candidateStatusToWeb))
-    distribution.set(web, (distribution.get(web) ?? 0) + int(candidateCounts[status]));
-  for (const [status, web] of Object.entries(publicationStatusToWeb))
-    distribution.set(web, (distribution.get(web) ?? 0) + int(publicationCounts[status]));
+  const tally = (counts: Record<string, unknown>, table: Record<string, EditorialStatus>) => {
+    const result = new Map<EditorialStatus, number>();
+    for (const [status, web] of Object.entries(table)) result.set(web, (result.get(web) ?? 0) + int(counts[status]));
+    return result;
+  };
+  const candidates = tally(candidateCounts, candidateStatusToWeb);
+  const publications = tally(publicationCounts, publicationStatusToWeb);
+  const distribution = new Map(candidates);
+  for (const [status, count] of publications) distribution.set(status, (distribution.get(status) ?? 0) + count);
+  const list = (counts: Map<EditorialStatus, number>) => [...counts].map(([status, count]) => ({ status, count }));
   const coverage = obj(body.coverageNext14Days);
   return {
     metrics: {
@@ -321,7 +329,8 @@ function dashboard(body: Record<string, unknown>): DashboardSummary {
     },
     // next14Days is a forecast, not a historical series: never present it as a trend.
     coverageTrend: unknown("not_provided", "El Engine ofrece una previsión de 14 días, no una serie histórica."),
-    statusDistribution: [...distribution].map(([status, count]) => ({ status, count })),
+    statusDistribution: list(distribution),
+    statusDistributionByInventory: { candidates: list(candidates), publications: list(publications) },
     categoryCoverage: arr(body.categoryCoverage).flatMap((value) => {
       const item = obj(value);
       const category = engineCategories[str(item.category)];
@@ -517,8 +526,10 @@ export class SupabaseAdminReadRepository {
    */
   async listActivities(filters: ActivityFilters = {}): Promise<PageResult<ActivityListItem>> {
     const paging = pagination(filters.page, filters.pageSize);
+    // Same rule the catalog uses to count tabs, so a tab never advertises rows its query cannot return.
+    if (filters.statuses !== undefined && activityListStatuses(filters.statuses).inventory === "candidates")
+      return this.listCandidates(filters);
     const publications = engineStatuses(filters.statuses, webToPublicationStatus);
-    if (publications !== undefined && publications.length === 0) return this.listCandidates(filters);
     try {
       const params = commonFilters(filters);
       if (publications !== undefined) params.p_statuses = publications;

@@ -327,7 +327,9 @@ export interface RunCounters {
   discovered: number;
   created: number;
   updated: number;
-  discarded: number;
+  discarded: FieldValue<number>;
+  /** Capture/processing failures, distinct from editorial discards. */
+  failed: FieldValue<number>;
   /** The Engine does not model a review counter: unknown, never 0. */
   review: FieldValue<number>;
 }
@@ -398,6 +400,14 @@ export interface DashboardSummary {
   };
   coverageTrend: FieldValue<Array<{ date: string; published: number; candidates: number }>>;
   statusDistribution: Array<{ status: EditorialStatus; count: number }>;
+  /**
+   * Same counts split by inventory, when the backend lists candidates and publications separately. Catalog tabs
+   * then count only the inventory their list query reads (see `activityListStatuses`).
+   */
+  statusDistributionByInventory?: {
+    candidates: Array<{ status: EditorialStatus; count: number }>;
+    publications: Array<{ status: EditorialStatus; count: number }>;
+  };
   categoryCoverage: Array<{
     category: ActivityCategory;
     candidateCount: number;
@@ -412,4 +422,25 @@ export interface DashboardSummary {
     sourceId: FieldValue<string>;
     reason: string;
   }>;
+}
+
+export const publicationEditorialStatuses: readonly EditorialStatus[] = [
+  "published",
+  "suspended",
+  "cancelled",
+  "archived",
+];
+
+/**
+ * With separate inventories, an activity list reads publications when any publication status is requested and
+ * candidates otherwise; the statuses it can actually return are the ones to count and offer as options.
+ */
+export function activityListStatuses(statuses: EditorialStatus[]): {
+  inventory: "publications" | "candidates";
+  statuses: EditorialStatus[];
+} {
+  const publications = statuses.filter((status) => publicationEditorialStatuses.includes(status));
+  return publications.length > 0
+    ? { inventory: "publications", statuses: publications }
+    : { inventory: "candidates", statuses };
 }

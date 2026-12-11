@@ -252,6 +252,9 @@ describe("Admin B1 mapping", () => {
     expect(summary.metrics.coverageNext14Days.state).toBe("unknown");
     expect(summary.coverageTrend.state).toBe("unknown");
     expect(summary.statusDistribution).toContainEqual({ status: "archived", count: 3 });
+    // Catalog tabs count each inventory separately: archived publications are 2, not 2 + 1 superseded.
+    expect(summary.statusDistributionByInventory?.publications).toContainEqual({ status: "archived", count: 2 });
+    expect(summary.statusDistributionByInventory?.candidates).toContainEqual({ status: "rejected", count: 2 });
     expect(summary.categoryCoverage).toEqual([
       { category: "yoga", candidateCount: 2, publishedCount: 1, target: { state: "unknown", reason: "not_provided" } },
     ]);
@@ -349,7 +352,14 @@ describe("Admin B2 mapping", () => {
       kind: "capture",
       status: "queued",
       startedAt: "2026-12-12T07:00:00Z",
-      counters: { discovered: 1, created: 0, updated: 1, discarded: 2, review: { state: "unknown" } },
+      counters: {
+        discovered: 1,
+        created: 0,
+        updated: 1,
+        discarded: { state: "unknown" },
+        failed: { state: "known", value: 2 },
+        review: { state: "unknown" },
+      },
     });
     await expect(reader.getRun(ids.run)).resolves.toMatchObject({ id: ids.run });
   });
