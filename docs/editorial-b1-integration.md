@@ -300,3 +300,33 @@ Engine. Configurar la variable en Vercel es un cambio operativo con su propia au
   sujeto, 409 `ORGANIZER_EXISTS`/`ORGANIZER_AMBIGUOUS`, timeout incierto y recibos que no cuadran.
 - `e2e/editorial-trust.spec.ts`: alta con recibo visible, URL con ruta rechazada en local y 409 de
   parecidos con la lista de organizadores.
+
+## Mantenimiento de candidatos: reconsultar y reprocesar (Engine #383)
+
+Panel «Mantenimiento» de `/admin/editorial/[id]`, solo para admin. Envía `REQUERY` (volver a consultar la
+fuente) o `REPROCESS` (volver a procesar el candidato en el Engine) por `POST
+/api/internal/editorial/candidates/{id}/maintenance`, que llama a `POST
+/api/editorial/v1/candidates/{id}/{requery|reprocess}` con el mismo transporte que el resto de comandos B1.
+
+- **Qué hace el Engine**: registra una solicitud idempotente y auditada. No cambia el candidato, no llama a la red
+  y no lanza trabajos. Responde `QUEUED` o `ALREADY_QUEUED` (ya había una equivalente pendiente) y el estado del
+  trabajo: `ACTIVE`, `PAUSED` o `INACTIVE` para reconsultas; `NOT_SCHEDULED` para reprocesados, que todavía no
+  tienen trabajo que los atienda.
+- **Cuerpo**: `{action, expectedVersion ≥ 1, reason?}`. Al Engine solo viajan `expectedVersion` y el motivo
+  (1..500 caracteres, sin controles). La respuesta al navegador no devuelve el motivo ni la fuente.
+- **Recibo**: solo se acepta si coinciden la clave, la acción, el candidato y la versión. Un resultado incierto
+  conserva la misma `Idempotency-Key` para el reintento.
+- **Revisor**: `403` en el BFF, sin llamar al Engine. El panel no se muestra en candidatos `rejected` ni
+  `superseded`, que el Engine rechaza con `409`.
+
+### Activación (desactivada por defecto)
+
+Además de las puertas B1:
+
+1. `EDITORIAL_ENGINE_MAINTENANCE_REVIEWED_SHA=45940ab990605823154168831ce6fc66167f499c`: el commit del Engine que
+   introdujo los endpoints. No es el commit desplegado.
+2. `EDITORIAL_MAINTENANCE_ENABLED=enabled`.
+3. En el Engine, `EDITORIAL_MAINTENANCE_COMMANDS_ENABLED=true`. Con él apagado, el Engine responde
+   `404 NOT_CONFIGURED` y el panel lo indica.
+
+Marcha atrás: `EDITORIAL_MAINTENANCE_ENABLED=disabled`. Pruebas: `src/integrations/editorial/maintenance.test.ts`.

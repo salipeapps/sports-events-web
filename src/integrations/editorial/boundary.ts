@@ -1028,3 +1028,153 @@ export async function dispatchEditorialDiscoveryCommand<T>(
   );
   return { value, requestId };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Candidate maintenance (Engine #383, `45940ab`): REQUERY asks to query the source again, REPROCESS to run the
+// candidate through Engine processing again. Both only record an idempotent, audited request; neither touches the
+// candidate nor launches work. Admin only. Its own switch, pinned to the reviewed Engine commit.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Engine `45940ab` (#396, engine #383): `POST /api/editorial/v1/candidates/{id}/{requery|reprocess}`. */
+export const editorialMaintenanceReviewedSha = "45940ab990605823154168831ce6fc66167f499c";
+export const maintenanceActions = ["REQUERY", "REPROCESS"] as const;
+export type MaintenanceAction = (typeof maintenanceActions)[number];
+const maintenanceOutcomes = ["QUEUED", "ALREADY_QUEUED"] as const;
+const maintenanceJobStates: Record<MaintenanceAction, readonly string[]> = {
+  REQUERY: ["ACTIVE", "PAUSED", "INACTIVE"],
+  REPROCESS: ["NOT_SCHEDULED"],
+};
+
+export interface MaintenanceReceipt {
+  commandKey: string;
+  action: MaintenanceAction;
+  candidateId: string;
+  candidateVersion: number;
+  outcome: (typeof maintenanceOutcomes)[number];
+  queuedCommandKey: string;
+  jobState: string;
+  recordedAt: string;
+}
+
+/** Only the approved STAGING deployment, a valid editorial runtime, the reviewed Engine commit and its own switch. */
+export function editorialMaintenanceEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (
+    !editorialB1Enabled(env) ||
+    env.EDITORIAL_MAINTENANCE_ENABLED !== "enabled" ||
+    env.EDITORIAL_ENGINE_MAINTENANCE_REVIEWED_SHA !== editorialMaintenanceReviewedSha
+  )
+    return false;
+  try {
+    editorialConfig(env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function editorialMaintenanceConfig(env: NodeJS.ProcessEnv): EditorialConfig {
+  const config = editorialConfig(env);
+  if (!editorialMaintenanceEnabled(env)) fail("NOT_CONFIGURED");
+  return config;
+}
+
+/** Engine contract: `{expectedVersion ≥ 1, reason?: 1..500 chars without controls}`; any other field is invalid. */
+export function validateMaintenanceInput(value: unknown): {
+  action: MaintenanceAction;
+  engineBody: { expectedVersion: number; reason?: string };
+} {
+  if (!isRecord(value)) fail("INVALID_REQUEST");
+  const keys = Object.keys(value);
+  if (keys.some((key) => !["action", "expectedVersion", "reason"].includes(key))) fail("INVALID_REQUEST");
+  const action = value.action;
+  if (!maintenanceActions.includes(action as MaintenanceAction)) fail("INVALID_REQUEST");
+  // The Engine requires expectedVersion ≥ 1 (`isPositiveVersion` also admits revision 0).
+  if (!isPositiveVersion(value.expectedVersion) || value.expectedVersion < 1) fail("INVALID_REQUEST");
+  const engineBody: { expectedVersion: number; reason?: string } = { expectedVersion: value.expectedVersion };
+  if (value.reason !== undefined) {
+    const reason = value.reason;
+    if (!str(reason) || reason.trim().length === 0 || reason.length > 500 || /[\p{Cc}]/u.test(reason))
+      fail("INVALID_REQUEST");
+    engineBody.reason = reason;
+  }
+  return { action: action as MaintenanceAction, engineBody };
+}
+
+export function normalizeMaintenanceReceipt(
+  raw: unknown,
+  action: MaintenanceAction,
+  candidateId: string,
+  key: string,
+  expectedVersion: number,
+): MaintenanceReceipt {
+  if (
+    !isRecord(raw) ||
+    raw.commandKey !== key ||
+    raw.action !== action ||
+    raw.candidateId !== candidateId ||
+    raw.candidateVersion !== expectedVersion ||
+    !maintenanceOutcomes.includes(raw.outcome as MaintenanceReceipt["outcome"]) ||
+    !isUuid(raw.queuedCommandKey) ||
+    (raw.outcome === "QUEUED" && raw.queuedCommandKey !== key) ||
+    !maintenanceJobStates[action].includes(String(raw.jobState)) ||
+    !str(raw.recordedAt)
+  )
+    fail("INCOMPATIBLE_CONTRACT");
+  return {
+    commandKey: key,
+    action,
+    candidateId,
+    candidateVersion: expectedVersion,
+    outcome: raw.outcome as MaintenanceReceipt["outcome"],
+    queuedCommandKey: raw.queuedCommandKey as string,
+    jobState: String(raw.jobState),
+    recordedAt: raw.recordedAt as string,
+  };
+}
+
+export async function handleEditorialMaintenance(
+  request: Request,
+  candidateId: string,
+  deps: Dependencies = defaults,
+): Promise<Response> {
+  const requestId = randomUUID();
+  try {
+    const config = editorialMaintenanceConfig(deps.env);
+    if (!isUuid(candidateId)) fail("INVALID_REQUEST");
+    validateRequest(request, "POST", deps.env);
+    const key = request.headers.get("idempotency-key");
+    if (!isUuid(key)) fail("INVALID_REQUEST");
+    if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type") ?? ""))
+      fail("INVALID_REQUEST");
+    const { action, engineBody } = validateMaintenanceInput(JSON.parse(await bounded(request, 2048)));
+    // Engine refuses reviewers with 403: never spend a call on them.
+    const current = await authorizeTwice(deps, (access) => {
+      if (access.role !== "admin") fail("FORBIDDEN");
+    });
+    if (editorialMaintenanceConfig(deps.env).origin !== config.origin) fail("NOT_CONFIGURED");
+    const trace = { requestId, op: "maintenance." + action.toLowerCase(), commandKey: key, target: candidateId };
+    await warmEngine(deps, config, current, trace);
+    const call: EngineCall = {
+      method: "POST",
+      path: "/api/editorial/v1/candidates/" + candidateId + "/" + action.toLowerCase(),
+      headers: { "Idempotency-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(engineBody),
+      timeoutMs: upstreamTimeoutMs("command"),
+      maxBytes: 4096,
+      trace,
+    };
+    const upstream = await callEngine(deps, config, current, call);
+    return settle(call, upstream, () => {
+      // The Engine answers 404 NOT_CONFIGURED while its own maintenance opt-in is off.
+      if (upstream.status === 404 && isRecord(upstream.result) && upstream.result.code === "NOT_CONFIGURED")
+        fail("NOT_CONFIGURED");
+      if (!upstream.ok) return engineFailure(upstream, requestId);
+      return respond(
+        normalizeMaintenanceReceipt(upstream.result, action, candidateId, key, engineBody.expectedVersion),
+        200,
+        requestId,
+      );
+    });
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
