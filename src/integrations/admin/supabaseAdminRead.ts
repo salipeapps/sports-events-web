@@ -160,6 +160,12 @@ function int(value: unknown): number {
 function optInt(value: unknown): number | null {
   return value === null ? null : int(value);
 }
+/** Non-negative finite number; run durations are `round(extract(epoch …), 3)`, i.e. decimal seconds. */
+function optSeconds(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) incompatible();
+  return value;
+}
 function bool(value: unknown): boolean {
   if (typeof value !== "boolean") incompatible();
   return value;
@@ -282,7 +288,7 @@ function run(value: unknown): EngineRun {
     query: unknown("not_applicable"),
     startedAt: optStr(item.startedAt) ?? str(item.createdAt),
     finishedAt: field(finishedAt, "not_provided"),
-    durationSeconds: field(optInt(item.durationSeconds), "not_provided"),
+    durationSeconds: field(optSeconds(item.durationSeconds), "not_provided"),
     status: mapped(runStatusToWeb, item.status),
     counters: {
       discovered: int(counters.discovered),

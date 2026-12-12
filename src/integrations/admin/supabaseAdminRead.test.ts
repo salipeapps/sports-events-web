@@ -341,6 +341,24 @@ describe("Admin B2 mapping", () => {
     expect(mapped.priority).toBeUndefined();
   });
 
+  it("accepts decimal run durations, as the Engine rounds them to milliseconds", async () => {
+    const finished = {
+      ...runItem,
+      status: "succeeded",
+      startedAt: "2026-12-12T07:00:00Z",
+      finishedAt: "2026-12-12T07:00:12.345Z",
+      durationSeconds: 12.345,
+    };
+    const { reader } = setup([{ body: { ...page([finished]), pageSize: 100 } }]);
+    const [mapped] = await reader.listRuns();
+    expect(mapped.durationSeconds).toEqual({ state: "known", value: 12.345 });
+  });
+
+  it.each([-1, "12"])("rejects an invalid duration %s", async (durationSeconds) => {
+    const { reader } = setup([{ body: { ...page([{ ...runItem, durationSeconds }]), pageSize: 100 } }]);
+    await expect(reader.listRuns()).rejects.toMatchObject({ code: "READ_UNAVAILABLE" });
+  });
+
   it("maps runs and never reports an unmodelled review counter as zero", async () => {
     const { reader, calls } = setup([
       { body: { ...page([runItem]), pageSize: 100 } },
