@@ -21,7 +21,9 @@ export const editorialStatuses = [
   "candidate",
   "review",
   "blocked",
+  "accepted",
   "published",
+  "suspended",
   "rejected",
   "cancelled",
   "archived",
@@ -287,7 +289,7 @@ export interface PublishedOccurrence {
 
 export type PublicationPolicy = "capture_only" | "capture_and_evaluate" | "human_review" | "auto_publish";
 
-export type SourceStatus = "active" | "paused" | "blocked" | "proposed";
+export type SourceStatus = "active" | "paused" | "blocked" | "proposed" | "retired";
 
 export interface SourceDiscoveryOrigin {
   candidateId: string;
@@ -300,7 +302,8 @@ export interface SourceConfig {
   id: string;
   name: string;
   type: string;
-  priority: "P1" | "P2" | "P3";
+  /** Fixture-only editorial priority; the Engine B2 contract does not model it. */
+  priority?: "P1" | "P2" | "P3";
   status: SourceStatus;
   coverage: string[];
   accessMethod: string;
@@ -318,14 +321,17 @@ export interface SourceConfig {
   notes: string[];
 }
 
-export type RunStatus = "queued" | "running" | "succeeded" | "partial" | "failed";
+export type RunStatus = "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
 
 export interface RunCounters {
   discovered: number;
   created: number;
   updated: number;
-  discarded: number;
-  review: number;
+  discarded: FieldValue<number>;
+  /** Capture/processing failures, distinct from editorial discards. */
+  failed: FieldValue<number>;
+  /** The Engine does not model a review counter: unknown, never 0. */
+  review: FieldValue<number>;
 }
 
 export interface EngineRun {
@@ -394,6 +400,14 @@ export interface DashboardSummary {
   };
   coverageTrend: FieldValue<Array<{ date: string; published: number; candidates: number }>>;
   statusDistribution: Array<{ status: EditorialStatus; count: number }>;
+  /**
+   * Same counts split by inventory, when the backend lists candidates and publications separately. Catalog tabs
+   * then count only the inventory their list query reads (see `activityListStatuses`).
+   */
+  statusDistributionByInventory?: {
+    candidates: Array<{ status: EditorialStatus; count: number }>;
+    publications: Array<{ status: EditorialStatus; count: number }>;
+  };
   categoryCoverage: Array<{
     category: ActivityCategory;
     candidateCount: number;
@@ -408,4 +422,25 @@ export interface DashboardSummary {
     sourceId: FieldValue<string>;
     reason: string;
   }>;
+}
+
+export const publicationEditorialStatuses: readonly EditorialStatus[] = [
+  "published",
+  "suspended",
+  "cancelled",
+  "archived",
+];
+
+/**
+ * With separate inventories, an activity list reads publications when any publication status is requested and
+ * candidates otherwise; the statuses it can actually return are the ones to count and offer as options.
+ */
+export function activityListStatuses(statuses: EditorialStatus[]): {
+  inventory: "publications" | "candidates";
+  statuses: EditorialStatus[];
+} {
+  const publications = statuses.filter((status) => publicationEditorialStatuses.includes(status));
+  return publications.length > 0
+    ? { inventory: "publications", statuses: publications }
+    : { inventory: "candidates", statuses };
 }

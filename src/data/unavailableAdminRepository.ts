@@ -20,7 +20,9 @@ export class UnavailableAdminRepository implements AdminRepository {
   listOrganizers = unavailableRead;
   getOrganizer = unavailableRead;
   listSources = unavailableRead;
+  getSource = unavailableRead;
   listRuns = unavailableRead;
+  getRun = unavailableRead;
 
   updateCandidateFinal = unavailableCommand;
   refreshCandidatePublishedBaseline = unavailableCommand;

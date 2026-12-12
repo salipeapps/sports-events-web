@@ -23,12 +23,18 @@ export function AdminReadState({ module, code }: { module: AdminModule; code: Ad
       </header>
       <section className="admin-empty-state" role="alert">
         <strong>
-          {code === "NOT_AVAILABLE" ? "Datos todavía no disponibles" : "No se han podido cargar los datos"}
+          {code === "NOT_AVAILABLE"
+            ? "Datos todavía no disponibles"
+            : code === "FORBIDDEN"
+              ? "No tienes permiso para ver estos datos"
+              : "No se han podido cargar los datos"}
         </strong>
         <p>
           {code === "NOT_AVAILABLE"
             ? "La lectura de esta sección todavía no está disponible. No hay un inventario verificado que mostrar."
-            : "La lectura ha fallado. Vuelve a cargar la página para reintentar."}
+            : code === "FORBIDDEN"
+              ? "Tu membresía no permite esta lectura. Si acabas de cambiar de rol, vuelve a iniciar sesión."
+              : "La lectura ha fallado. Vuelve a cargar la página para reintentar."}
         </p>
         <p>
           <code>{code}</code>

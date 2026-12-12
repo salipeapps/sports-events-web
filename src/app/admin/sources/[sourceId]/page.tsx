@@ -9,8 +9,8 @@ export default async function SourceDetailPage({ params }: { params: Promise<{ s
   await requireAdminAccess("sources.manage");
   return loadAdminView("source", async () => {
     const repository = getAdminRepository();
-    const [{ sourceId }, sources, runs] = await Promise.all([params, repository.listSources(), repository.listRuns()]);
-    const source = sources.find((item) => item.id === sourceId);
+    const { sourceId } = await params;
+    const [source, runs] = await Promise.all([repository.getSource(sourceId), repository.listRuns({ sourceId })]);
     if (!source) notFound();
 
     return <AdminSourceDetail source={source} runs={runs} />;

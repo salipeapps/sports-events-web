@@ -554,8 +554,8 @@ function validateSourceShape(value: unknown): string[] {
   validateString(value.id, "source.id", errors);
   validateString(value.name, "source.name", errors);
   validateString(value.type, "source.type", errors);
-  validateEnum(value.priority, ["P1", "P2", "P3"], "source.priority", errors);
-  validateEnum(value.status, ["active", "paused", "blocked", "proposed"], "source.status", errors);
+  if (value.priority !== undefined) validateEnum(value.priority, ["P1", "P2", "P3"], "source.priority", errors);
+  validateEnum(value.status, ["active", "paused", "blocked", "proposed", "retired"], "source.status", errors);
   validateStringArray(value.coverage, "source.coverage", errors);
   validateString(value.accessMethod, "source.accessMethod", errors);
   validateStringArray(value.observedFields, "source.observedFields", errors);
@@ -614,7 +614,12 @@ function validateRunShape(value: unknown): string[] {
   validateString(value.startedAt, "run.startedAt", errors);
   validateFieldValue(value.finishedAt, "run.finishedAt", errors, validateString);
   validateFieldValue(value.durationSeconds, "run.durationSeconds", errors, validateNonNegativeNumber);
-  validateEnum(value.status, ["queued", "running", "succeeded", "partial", "failed"], "run.status", errors);
+  validateEnum(
+    value.status,
+    ["queued", "running", "succeeded", "partial", "failed", "cancelled"],
+    "run.status",
+    errors,
+  );
   validateFieldValue(value.cost, "run.cost", errors, validateCost);
   validateFieldValue(value.incident, "run.incident", errors, validateString);
   validateNonNegativeInteger(value.retryCount, "run.retryCount", errors);
@@ -622,8 +627,11 @@ function validateRunShape(value: unknown): string[] {
   if (!isRecord(value.counters)) {
     errors.push("run.counters must be an object");
   } else {
-    for (const counter of ["discovered", "created", "updated", "discarded", "review"] as const) {
+    for (const counter of ["discovered", "created", "updated"] as const) {
       validateNonNegativeInteger(value.counters[counter], `run.counters.${counter}`, errors);
+    }
+    for (const counter of ["discarded", "failed", "review"] as const) {
+      validateFieldValue(value.counters[counter], `run.counters.${counter}`, errors, validateNonNegativeInteger);
     }
   }
 

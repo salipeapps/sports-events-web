@@ -74,6 +74,10 @@ export interface AdminRepository {
   resolveCandidateBlocker(candidateId: string, input: CandidateBlockerResolutionInput): Promise<AdminCandidate>;
   requestRequery(candidateId: string, input: CandidateActionInput): Promise<AdminCandidate>;
   requestReprocess(candidateId: string, input: CandidateActionInput): Promise<AdminCandidate>;
+  /** Bounded inventory (at most 100 sources). */
   listSources(): Promise<SourceConfig[]>;
-  listRuns(): Promise<EngineRun[]>;
+  getSource(sourceId: string): Promise<SourceConfig | null>;
+  /** Most recent capture runs first, at most 100; optionally for one source. */
+  listRuns(filters?: { sourceId?: string }): Promise<EngineRun[]>;
+  getRun(runId: string): Promise<EngineRun | null>;
 }

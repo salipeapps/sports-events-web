@@ -17,13 +17,8 @@ export default async function RunDetailPage({
   await requireAdminAccess("runs.execute");
   return loadAdminView("run", async () => {
     const repository = getAdminRepository();
-    const [{ runId }, query, runs, sources] = await Promise.all([
-      params,
-      searchParams,
-      repository.listRuns(),
-      repository.listSources(),
-    ]);
-    const run = runs.find((item) => item.id === runId);
+    const [{ runId }, query] = await Promise.all([params, searchParams]);
+    const [run, sources] = await Promise.all([repository.getRun(runId), repository.listSources()]);
     if (!run || run.kind === "discovery") notFound();
 
     const linked = await repository.listRunCandidates(runId, { page: resolveRunCandidatePage(query) });

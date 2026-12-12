@@ -1,5 +1,11 @@
 import type { AdminRepository } from "@/data/adminRepository";
-import type { ActivityCategory, EditorialStatus } from "@/domain/admin";
+import { AdminReadError } from "@/domain/adminRead";
+import {
+  activityListStatuses,
+  type ActivityCategory,
+  type DashboardSummary,
+  type EditorialStatus,
+} from "@/domain/admin";
 import {
   candidateTabs,
   activityTabs,
@@ -76,6 +82,17 @@ function statusCount(
   );
 }
 
+/** Count and offer only what the tab's list query can return when the backend has separate inventories. */
+function tabStatuses(
+  summary: DashboardSummary,
+  statuses: EditorialStatus[],
+): { statuses: EditorialStatus[]; distribution: Array<{ status: EditorialStatus; count: number }> } {
+  const split = summary.statusDistributionByInventory;
+  if (!split) return { statuses, distribution: summary.statusDistribution };
+  const scoped = activityListStatuses(statuses);
+  return { statuses: scoped.statuses, distribution: split[scoped.inventory] };
+}
+
 export async function loadActivityCatalog(
   repository: AdminRepository,
   searchParams: AdminSearchParams,
@@ -87,7 +104,11 @@ export async function loadActivityCatalog(
 
   const [initialPage, sources, organizers, summary] = await Promise.all([
     listMethod(query.filters),
-    repository.listSources(),
+    // Sources are Admin-only (B2): a reviewer still gets the catalog, just without the source filter options.
+    repository.listSources().catch((error: unknown) => {
+      if (error instanceof AdminReadError && error.code === "FORBIDDEN") return [];
+      throw error;
+    }),
     repository.listOrganizers(),
     repository.getDashboardSummary(),
   ]);
@@ -114,18 +135,21 @@ export async function loadActivityCatalog(
         : "Revisa las candidaturas captadas antes de incorporarlas al catálogo.",
     basePath,
     activeTab: query.activeTab,
-    tabs: tabs.map((tab) => ({
-      id: tab.id,
-      label: tab.label,
-      count: statusCount(summary.statusDistribution, tab.statuses),
-      href: tabHref(basePath, searchParams, tab.id),
-    })),
+    tabs: tabs.map((tab) => {
+      const scoped = tabStatuses(summary, tab.statuses);
+      return {
+        id: tab.id,
+        label: tab.label,
+        count: statusCount(scoped.distribution, scoped.statuses),
+        href: tabHref(basePath, searchParams, tab.id),
+      };
+    }),
     filters: query.values,
     categoryOptions: Object.entries(categoryLabels).map(([value, label]) => ({
       value: value as ActivityCategory,
       label,
     })),
-    statusOptions: activeTabConfig.statuses.map((status) => ({
+    statusOptions: tabStatuses(summary, activeTabConfig.statuses).statuses.map((status) => ({
       value: status,
       label: statusLabels[status],
     })),

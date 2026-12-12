@@ -35,6 +35,36 @@ endpoint names, SQL, global totals, readiness, quota or costs are invented. The 
 availability by area and provides navigation to the editorial queue, activities and Discovery.
 It never renders a zero-filled metrics ring or treats a missing projection as an empty inventory.
 
+## Live B1/B2 reads (12 December 2026)
+
+Engine [#382](https://github.com/salipeapps/sports-events-engine/issues/382) and
+[#383](https://github.com/salipeapps/sports-events-engine/issues/383) approved the read contracts
+([B1 v1](https://github.com/salipeapps/sports-events-engine/blob/develop/docs/admin-b1-read-contract-v1.md),
+[B2 v1](https://github.com/salipeapps/sports-events-engine/blob/develop/docs/admin-b2-contract-v1.md)); V036 and V037 are
+applied in STAGING. `src/integrations/admin/supabaseAdminRead.ts` implements them behind
+`ADMIN_READ_MODE=SUPABASE_READ`, which only takes effect on the approved STAGING deployment
+(`isApprovedStagingDeployment`). Any other value, environment or an invalid Supabase configuration keeps
+`UnavailableAdminRepository`.
+
+| Method                                                       | RPC                                         | Notes                                                                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getDashboardSummary`                                        | `admin_dashboard_v1`                        | `activeSources`/`runsToday` are `unknown` for reviewers. No coverage targets and no trend: the Engine only offers a 14-day forecast                                |
+| `listCandidates`, `listRunCandidates`                        | `admin_candidates_v1`                       | Run candidates bind `p_execution_id` (admin only)                                                                                                                  |
+| `listActivities`                                             | `admin_activities_v1`                       | Publications only. A tab asking only for candidate statuses reads `admin_candidates_v1`; the "Archivadas" tab shows archived publications, not rejected candidates |
+| `listOrganizers`, `getOrganizer`                             | `admin_organizers_v1`, `admin_organizer_v1` | First 100 organizers                                                                                                                                               |
+| `listSources`, `getSource`                                   | `admin_sources_v1`, `admin_source_v1`       | Admin only; first 100. Activity screens drop the source filter for reviewers instead of failing                                                                    |
+| `listRuns`, `getRun`                                         | `admin_runs_v1`, `admin_run_v1`             | Admin only; 100 most recent, optionally per source                                                                                                                 |
+| `getCandidate`, `getLinkedPublishedOccurrence`, all commands | —                                           | Still `NOT_AVAILABLE` / `WRITE_UNAVAILABLE`: no `AdminCandidate` projection yet; requery/reprocess also need the Engine maintenance opt-in                         |
+
+Vocabulary decisions (the Engine contract leaves them to Web): Engine `accepted` and `suspended` get their
+own Web statuses (“Aprobada”, “Suspendida”); `superseded` → `archived`; source `untrusted` → `proposed` and a new
+`retired`; run `pending` → `queued`, `cancelled` is its own run status, `recheck`/`seed_import` are shown as
+capture. Only exact categories are mapped (yoga, running, hiking, cycling, fitness); `swimming`, `dance` and
+`other` stay `unknown`. A single auto-publication switch is shown as `disabled`, not as a simulation. A source
+without capture configuration is shown with the most restrictive policy (`human_review`). The run review counter,
+budget, priority, coverage, cost and query are not modelled and are shown as unknown or omitted, never as 0.
+A filter that cannot match Engine data (a Web-only category, a non-UUID id) returns an empty page without a query.
+
 ## Selection, states and permissions
 
 - `getAdminRepository()` is server-only. Fixtures require **all** of: explicit `APP_ENV=development`,

@@ -9,6 +9,7 @@ export const sourceStateLabels: Record<SourceOperationalStatus, string> = {
   paused: "Pausada",
   blocked: "Bloqueada",
   proposed: "Pendiente",
+  retired: "Retirada",
   budget_exhausted: "Presupuesto agotado",
 };
 
@@ -25,6 +26,7 @@ export const runStateLabels: Record<EngineRun["status"], string> = {
   succeeded: "Completada",
   partial: "Parcial / incidencia",
   failed: "Error",
+  cancelled: "Cancelada",
 };
 
 export function effectiveSourceState(source: SourceConfig): SourceOperationalStatus {
@@ -42,6 +44,7 @@ export function sourceStateTone(state: SourceOperationalStatus): StatusTone {
     case "blocked":
       return "danger";
     case "proposed":
+    case "retired":
       return "neutral";
   }
 }
@@ -51,6 +54,7 @@ export function runStateTone(status: EngineRun["status"]): StatusTone {
     case "succeeded":
       return "success";
     case "queued":
+    case "cancelled":
       return "neutral";
     case "running":
       return "info";

@@ -188,6 +188,7 @@ export function AdminSourcesCatalog({
                   <th>Nuevos</th>
                   <th>Actualizados</th>
                   <th>Descartados</th>
+                  <th>Fallidos</th>
                   <th>Revisión</th>
                   <th>Coste</th>
                   <th>Estado</th>
@@ -212,8 +213,9 @@ export function AdminSourcesCatalog({
                       <td>{formatDuration(run.durationSeconds)}</td>
                       <td>{run.counters.created}</td>
                       <td>{run.counters.updated}</td>
-                      <td>{run.counters.discarded}</td>
-                      <td>{run.counters.review}</td>
+                      <td>{displayField(run.counters.discarded)}</td>
+                      <td>{displayField(run.counters.failed)}</td>
+                      <td>{displayField(run.counters.review)}</td>
                       <td>{formatMoney(run.cost)}</td>
                       <td>
                         <RunStatus run={run} />
@@ -296,6 +298,7 @@ export function AdminRunsCatalog({
                   <th>Nuevos</th>
                   <th>Actualizados</th>
                   <th>Descartados</th>
+                  <th>Fallidos</th>
                   <th>Revisión</th>
                   <th>Coste / consumo</th>
                   <th>Estado</th>
@@ -320,8 +323,9 @@ export function AdminRunsCatalog({
                     <td>{formatDuration(run.durationSeconds)}</td>
                     <td>{run.counters.created}</td>
                     <td>{run.counters.updated}</td>
-                    <td>{run.counters.discarded}</td>
-                    <td>{run.counters.review}</td>
+                    <td>{displayField(run.counters.discarded)}</td>
+                    <td>{displayField(run.counters.failed)}</td>
+                    <td>{displayField(run.counters.review)}</td>
                     <td>{formatMoney(run.cost)}</td>
                     <td>
                       <RunStatus run={run} />
@@ -383,7 +387,8 @@ export function AdminSourceDetail({ source, runs }: { source: SourceConfig; runs
         <div>
           <h1>{source.name}</h1>
           <p>
-            {source.type} · {source.id} · Prioridad {source.priority}
+            {source.type} · {source.id}
+            {source.priority ? ` · Prioridad ${source.priority}` : null}
           </p>
         </div>
         <SourceStatus source={source} />
@@ -493,8 +498,9 @@ export function AdminRunDetail({
             ["Detectados", String(run.counters.discovered)],
             ["Nuevos", String(run.counters.created)],
             ["Actualizados", String(run.counters.updated)],
-            ["Descartados", String(run.counters.discarded)],
-            ["Revisión", String(run.counters.review)],
+            ["Descartados", displayField(run.counters.discarded)],
+            ["Fallidos", displayField(run.counters.failed)],
+            ["Revisión", displayField(run.counters.review)],
           ]}
         />
         <DetailSection

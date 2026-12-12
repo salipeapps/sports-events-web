@@ -21,7 +21,9 @@ export const statusLabels: Record<EditorialStatus, string> = {
   candidate: "Candidata",
   review: "Revisión",
   blocked: "Bloqueada",
+  accepted: "Aprobada",
   published: "Publicada",
+  suspended: "Suspendida",
   rejected: "Rechazada",
   cancelled: "Cancelada",
   archived: "Archivada",
@@ -36,6 +38,8 @@ export function statusTone(status: EditorialStatus): StatusTone {
     case "candidate":
       return "info";
     case "review":
+    case "accepted":
+    case "suspended":
       return "warning";
     case "blocked":
     case "rejected":
