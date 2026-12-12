@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import type { AdminRole } from "@/domain/adminAccess";
 import type { EditorialInspection } from "@/domain/editorial";
+import { EditorialMaintenancePanel } from "./EditorialMaintenancePanel";
 import {
   buildCorrection,
   canSubmitAction,
@@ -77,7 +78,16 @@ const scopeLabels: Record<string, string> = {
   OTHER: "consulta las condiciones",
 };
 
-export function EditorialInspector({ candidateId, role }: { candidateId: string; role: AdminRole }) {
+export function EditorialInspector({
+  candidateId,
+  role,
+  maintenanceEnabled = false,
+}: {
+  candidateId: string;
+  role: AdminRole;
+  /** Server-side gate for requery/reprocess (Engine #383); the BFF checks it again on every request. */
+  maintenanceEnabled?: boolean;
+}) {
   const [candidate, setCandidate] = useState<EditorialInspection | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
@@ -712,6 +722,16 @@ export function EditorialInspector({ candidateId, role }: { candidateId: string;
               {busy ? "Validando decisión…" : "Confirmar decisión"}
             </button>
           </form>
+          {maintenanceEnabled &&
+            role === "admin" &&
+            candidate.status !== "rejected" &&
+            candidate.status !== "superseded" && (
+              <EditorialMaintenancePanel
+                key={candidate.candidateVersion}
+                candidateId={candidate.candidateId}
+                candidateVersion={candidate.candidateVersion}
+              />
+            )}
         </>
       )}
     </section>
