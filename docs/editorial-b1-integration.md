@@ -330,3 +330,43 @@ Además de las puertas B1:
    `404 NOT_CONFIGURED` y el panel lo indica.
 
 Marcha atrás: `EDITORIAL_MAINTENANCE_ENABLED=disabled`. Pruebas: `src/integrations/editorial/maintenance.test.ts`.
+
+## Consultas de Discovery: alta, edición, pausa y programación (Engine #385, fase A)
+
+Pestaña «Consultas» de `/admin/discovery`, solo para admin. Con la gestión activada aparecen «Nueva consulta»
+(`/admin/discovery/queries/new`) y «Gestionar →» en cada fila (`/admin/discovery/queries/[queryId]`). La tabla
+muestra además el estado (activa o en pausa) y la **próxima ranura** de la programación.
+
+| BFF                                                                                     | Engine                                         | Efecto                                                    |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------- |
+| `GET /api/internal/editorial/discovery/queries/{id}`                                    | `GET /api/editorial/v1/discovery/queries/{id}` | Configuración actual y `configurationVersion`, sin recibo |
+| `POST /api/internal/editorial/discovery/queries`                                        | `POST …/discovery/queries`                     | Alta, **siempre en pausa y sin programación**             |
+| `POST /api/internal/editorial/discovery/queries/{id}/{update\|pause\|resume\|schedule}` | `POST …/discovery/queries/{id}/{operación}`    | Definición, estado o cron                                 |
+
+- **Qué hace el Engine**: cambia la configuración en `discovery_queries` y deja un recibo en `editorial_receipts`.
+  **Ningún comando lanza búsquedas**, reserva cuota ni reclama ranuras: la consulta solo se ejecuta cuando el
+  operador lanza el Job de Discovery, que vuelve a aplicar la política y la cuota del proveedor.
+- **Cuerpos**: los del contrato del Engine (`docs/discovery-query-commands.md` en el Engine), validados igual en el
+  formulario y en el BFF (`src/domain/discoveryQueries.ts`). Cada cambio lleva el `expectedConfigurationVersion`
+  leído; un `409 CONFLICT` recarga la consulta.
+- **Recibo**: solo se acepta el de este comando: misma clave, acción y consulta; versiones coherentes con la
+  enviada (sin cambios, misma versión y `changedFields: []`) y el estado que implica la operación. El recibo nunca
+  lleva el texto de la búsqueda. Un resultado incierto conserva la misma `Idempotency-Key`.
+- **Revisor**: `403` en el BFF, sin llamar al Engine; la capacidad `discovery.queries.manage` es solo de admin.
+- **Próxima ranura**: la calcula `src/domain/discoveryCron.ts` en `Europe/Madrid` con la semántica de
+  `DiscoveryCron` del Engine. `src/domain/discoveryCronVectors.v1.json` es una copia byte a byte de los vectores del
+  Engine (`adc7ff2`, sha256 fijado en la prueba), con el hueco de primavera y la hora repetida de otoño. Si los dos
+  campos de día están restringidos no se calcula. Siempre se indica que solo se ejecuta si el operador lanza el Job.
+
+### Activación (desactivada por defecto)
+
+Además de las puertas B1:
+
+1. `EDITORIAL_ENGINE_DISCOVERY_QUERIES_REVIEWED_SHA=adc7ff2fbb85c71e5a16ac543c1a644c549208a2`: el commit del Engine
+   que introdujo los endpoints (#411). No es el commit desplegado.
+2. `EDITORIAL_DISCOVERY_QUERIES_ENABLED=enabled`.
+3. En el Engine, `EDITORIAL_DISCOVERY_QUERY_COMMANDS_ENABLED=true` (encendido en STAGING el 14/12/2026). Con él
+   apagado, el Engine responde `404 NOT_CONFIGURED` y el formulario lo indica.
+
+Marcha atrás: `EDITORIAL_DISCOVERY_QUERIES_ENABLED=disabled`. Pruebas: `src/integrations/editorial/discoveryQueries.test.ts`
+y `src/domain/discoveryCron.test.ts`.

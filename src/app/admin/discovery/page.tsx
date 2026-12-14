@@ -4,6 +4,8 @@ import { DiscoveryOverview, resolveDiscoveryTab } from "@/presentation/admin/Dis
 import { DiscoveryReadError, getDiscoveryMode, getLiveDiscoveryRepository } from "@/integrations/discovery/readApi";
 import { LiveDiscoveryFailure, LiveDiscoveryOverview, readQueryParams } from "@/presentation/admin/LiveDiscovery";
 import { getDiscoveryReviewAccess } from "@/integrations/discovery/reviewAccess";
+import { editorialDiscoveryQueriesEnabled } from "@/integrations/editorial/boundary";
+import { canAdmin } from "@/domain/adminAccess";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -52,6 +54,7 @@ export default async function DiscoveryPage({
       data={outcome.data}
       params={query}
       reviewAccess={getDiscoveryReviewAccess(session)}
+      queryManagement={canAdmin(session.role, "discovery.queries.manage") && editorialDiscoveryQueriesEnabled()}
     />
   );
 }

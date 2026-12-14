@@ -4,6 +4,18 @@ import { randomUUID } from "node:crypto";
 import { decodeReason, isAsciiReason } from "@/domain/editorialImport";
 import { isSafeRegistrationUrl } from "@/domain/registration";
 import {
+  discoveryQueryActions,
+  discoveryQueryFields,
+  invalidDefinitionField,
+  isDiscoveryText,
+  isDiscoverySchedule,
+  toDefinition,
+  type DiscoveryQueryCommand,
+  type DiscoveryQueryField,
+  type DiscoveryQueryReceipt,
+  type DiscoveryQueryState,
+} from "@/domain/discoveryQueries";
+import {
   isApprovedStagingDeployment,
   workloadIdentityConfig,
   workloadToken,
@@ -1170,6 +1182,262 @@ export async function handleEditorialMaintenance(
       if (!upstream.ok) return engineFailure(upstream, requestId);
       return respond(
         normalizeMaintenanceReceipt(upstream.result, action, candidateId, key, engineBody.expectedVersion),
+        200,
+        requestId,
+      );
+    });
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Discovery query configuration (Engine #385 phase A, `adc7ff2`): read one query with its configurationVersion,
+// create (always paused and unscheduled), update the definition, pause, resume and set or remove the schedule.
+// No command runs a search, reserves quota or claims a slot. Admin only. Its own switch, pinned to the reviewed
+// Engine commit; the Engine needs EDITORIAL_DISCOVERY_QUERY_COMMANDS_ENABLED=true as well.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Engine `adc7ff2` (#411, engine #385): `GET|POST /api/editorial/v1/discovery/queries[/{id}[/{operation}]]`. */
+export const editorialDiscoveryQueriesReviewedSha = "adc7ff2fbb85c71e5a16ac543c1a644c549208a2";
+
+/** Only the approved STAGING deployment, a valid editorial runtime, the reviewed Engine commit and its own switch. */
+export function editorialDiscoveryQueriesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (
+    !editorialB1Enabled(env) ||
+    env.EDITORIAL_DISCOVERY_QUERIES_ENABLED !== "enabled" ||
+    env.EDITORIAL_ENGINE_DISCOVERY_QUERIES_REVIEWED_SHA !== editorialDiscoveryQueriesReviewedSha
+  )
+    return false;
+  try {
+    editorialConfig(env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function editorialDiscoveryQueriesConfig(env: NodeJS.ProcessEnv): EditorialConfig {
+  const config = editorialConfig(env);
+  if (!editorialDiscoveryQueriesEnabled(env)) fail("NOT_CONFIGURED");
+  return config;
+}
+
+const definitionKeys = [
+  "providerKey",
+  "queryText",
+  "activityContext",
+  "geographicScope",
+  "localeHint",
+  "resultLimit",
+  "requestBudget",
+];
+const versionKey = "expectedConfigurationVersion";
+
+/** Strict body per command, exactly as the Engine's controller: unknown or missing keys are INVALID_REQUEST. */
+export function validateDiscoveryQueryInput(
+  command: DiscoveryQueryCommand,
+  value: unknown,
+): {
+  engineBody: Record<string, unknown>;
+  expectedVersion: number | null;
+} {
+  if (!isRecord(value)) fail("INVALID_REQUEST");
+  const allowed =
+    command === "create"
+      ? definitionKeys
+      : command === "update"
+        ? [...definitionKeys, versionKey]
+        : command === "schedule"
+          ? [versionKey, "scheduleExpression"]
+          : [versionKey];
+  if (Object.keys(value).some((key) => !allowed.includes(key))) fail("INVALID_REQUEST");
+  let expectedVersion: number | null = null;
+  const engineBody: Record<string, unknown> = {};
+  if (command !== "create") {
+    const version = value[versionKey];
+    if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) fail("INVALID_REQUEST");
+    expectedVersion = version;
+    engineBody[versionKey] = version;
+  }
+  if (command === "create" || command === "update") {
+    if (invalidDefinitionField(value) !== null) fail("INVALID_REQUEST");
+    Object.assign(engineBody, toDefinition(value));
+  }
+  if (command === "schedule") {
+    if (!(versionKey in value) || !("scheduleExpression" in value)) fail("INVALID_REQUEST");
+    const schedule = value.scheduleExpression;
+    if (schedule !== null && !isDiscoverySchedule(schedule)) fail("INVALID_REQUEST");
+    engineBody.scheduleExpression = schedule;
+  }
+  return { engineBody, expectedVersion };
+}
+
+function nullableText(value: unknown, max: number): value is string | null {
+  return value === null || isDiscoveryText(value, max);
+}
+
+/** Current configuration of the query asked for; any other shape is INCOMPATIBLE_CONTRACT. */
+export function normalizeDiscoveryQueryState(raw: unknown, queryId: string): DiscoveryQueryState {
+  if (
+    !isRecord(raw) ||
+    raw.queryId !== queryId ||
+    typeof raw.configurationVersion !== "number" ||
+    !Number.isSafeInteger(raw.configurationVersion) ||
+    raw.configurationVersion < 1 ||
+    typeof raw.enabled !== "boolean" ||
+    !(raw.scheduleExpression === null || isDiscoveryText(raw.scheduleExpression, 256)) ||
+    invalidDefinitionField(raw) !== null ||
+    !nullableText(raw.activityContext, 128) ||
+    !nullableText(raw.geographicScope, 256) ||
+    !nullableText(raw.localeHint, 35)
+  )
+    fail("INCOMPATIBLE_CONTRACT");
+  return {
+    queryId,
+    configurationVersion: raw.configurationVersion,
+    ...toDefinition(raw),
+    enabled: raw.enabled,
+    scheduleExpression: raw.scheduleExpression as string | null,
+  };
+}
+
+/**
+ * The receipt of THIS command: same key, action and query, versions consistent with the one sent (a command that
+ * changes nothing keeps the version and lists no field) and the resulting state the command implies.
+ */
+export function normalizeDiscoveryQueryReceipt(
+  raw: unknown,
+  command: DiscoveryQueryCommand,
+  queryId: string | null,
+  key: string,
+  expectedVersion: number | null,
+  scheduleExpression?: string | null,
+): DiscoveryQueryReceipt {
+  if (!isRecord(raw)) fail("INCOMPATIBLE_CONTRACT");
+  const changed = raw.changedFields;
+  const version = raw.configurationVersion;
+  const previous = raw.previousConfigurationVersion;
+  const fields: readonly unknown[] = Array.isArray(changed) ? changed : [];
+  if (
+    raw.commandKey !== key ||
+    raw.action !== discoveryQueryActions[command] ||
+    !isUuid(raw.queryId) ||
+    (queryId !== null && raw.queryId !== queryId) ||
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    typeof raw.enabled !== "boolean" ||
+    typeof raw.scheduled !== "boolean" ||
+    !Array.isArray(changed) ||
+    new Set(fields).size !== fields.length ||
+    !fields.every((field) => discoveryQueryFields.includes(field as DiscoveryQueryField)) ||
+    !str(raw.recordedAt) ||
+    !Number.isFinite(Date.parse(raw.recordedAt))
+  )
+    fail("INCOMPATIBLE_CONTRACT");
+  if (command === "create") {
+    if (previous !== null || version !== 1 || raw.enabled || raw.scheduled || fields.length !== 7)
+      fail("INCOMPATIBLE_CONTRACT");
+  } else if (
+    previous !== expectedVersion ||
+    (fields.length === 0 ? version !== expectedVersion : version <= expectedVersion!) ||
+    (command === "pause" && (raw.enabled || fields.some((field) => field !== "enabled"))) ||
+    (command === "resume" && (!raw.enabled || fields.some((field) => field !== "enabled"))) ||
+    (command === "schedule" &&
+      (raw.scheduled !== (scheduleExpression !== null) || fields.some((field) => field !== "scheduleExpression"))) ||
+    (command === "update" && fields.some((field) => field === "enabled" || field === "scheduleExpression"))
+  )
+    fail("INCOMPATIBLE_CONTRACT");
+  return {
+    commandKey: key,
+    action: raw.action as string,
+    queryId: raw.queryId as string,
+    previousConfigurationVersion: previous as number | null,
+    configurationVersion: version,
+    enabled: raw.enabled,
+    scheduled: raw.scheduled,
+    changedFields: fields as DiscoveryQueryField[],
+    recordedAt: raw.recordedAt,
+  };
+}
+
+/**
+ * `GET` reads one query (no key, no body, no receipt); `POST` sends one command with the user's Idempotency-Key.
+ * Same chain as the other editorial commands: approved deployment, same-origin request, admin checked twice on the
+ * live session, readiness probe before a write, bounded call, closed error list and a contract-checked answer.
+ */
+export async function handleEditorialDiscoveryQuery(
+  request: Request,
+  command: DiscoveryQueryCommand | "read",
+  queryId: string | null,
+  deps: Dependencies = defaults,
+): Promise<Response> {
+  const requestId = randomUUID();
+  try {
+    const config = editorialDiscoveryQueriesConfig(deps.env);
+    if (command === "create" ? queryId !== null : !isUuid(queryId)) fail("INVALID_REQUEST");
+    if (command === "read") {
+      validateRequest(request, "GET", deps.env);
+      if (request.headers.has("idempotency-key") || request.body !== null) fail("INVALID_REQUEST");
+      const current = await authorizeTwice(deps, (access) => {
+        if (access.role !== "admin") fail("FORBIDDEN");
+      });
+      if (editorialDiscoveryQueriesConfig(deps.env).origin !== config.origin) fail("NOT_CONFIGURED");
+      const call: EngineCall = {
+        method: "GET",
+        path: "/api/editorial/v1/discovery/queries/" + queryId,
+        headers: {},
+        timeoutMs: upstreamTimeoutMs("inspect"),
+        maxBytes: 8192,
+        trace: { requestId, op: "discovery_query.read", commandKey: null, target: queryId },
+      };
+      const upstream = await callEngine(deps, config, current, call);
+      return settle(call, upstream, () => {
+        if (upstream.status === 404 && isRecord(upstream.result) && upstream.result.code === "NOT_CONFIGURED")
+          fail("NOT_CONFIGURED");
+        if (!upstream.ok) return engineFailure(upstream, requestId);
+        return respond(normalizeDiscoveryQueryState(upstream.result, queryId!), 200, requestId);
+      });
+    }
+    validateRequest(request, "POST", deps.env);
+    const key = request.headers.get("idempotency-key");
+    if (!isUuid(key)) fail("INVALID_REQUEST");
+    if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type") ?? ""))
+      fail("INVALID_REQUEST");
+    const { engineBody, expectedVersion } = validateDiscoveryQueryInput(
+      command,
+      JSON.parse(await bounded(request, 4096)),
+    );
+    // The Engine refuses reviewers with 403: never spend a call on them.
+    const current = await authorizeTwice(deps, (access) => {
+      if (access.role !== "admin") fail("FORBIDDEN");
+    });
+    if (editorialDiscoveryQueriesConfig(deps.env).origin !== config.origin) fail("NOT_CONFIGURED");
+    const trace = { requestId, op: "discovery_query." + command, commandKey: key, target: queryId };
+    await warmEngine(deps, config, current, trace);
+    const call: EngineCall = {
+      method: "POST",
+      path: "/api/editorial/v1/discovery/queries" + (command === "create" ? "" : "/" + queryId + "/" + command),
+      headers: { "Idempotency-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(engineBody),
+      timeoutMs: upstreamTimeoutMs("command"),
+      maxBytes: 4096,
+      trace,
+    };
+    const upstream = await callEngine(deps, config, current, call);
+    return settle(call, upstream, () => {
+      // The Engine answers 404 NOT_CONFIGURED while its own query-commands opt-in is off.
+      if (upstream.status === 404 && isRecord(upstream.result) && upstream.result.code === "NOT_CONFIGURED")
+        fail("NOT_CONFIGURED");
+      if (!upstream.ok) return engineFailure(upstream, requestId);
+      return respond(
+        normalizeDiscoveryQueryReceipt(
+          upstream.result,
+          command,
+          queryId,
+          key,
+          expectedVersion,
+          command === "schedule" ? (engineBody.scheduleExpression as string | null) : undefined,
+        ),
         200,
         requestId,
       );

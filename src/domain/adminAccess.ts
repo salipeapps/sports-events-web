@@ -6,6 +6,7 @@ export const adminCapabilities = [
   "discovery.view",
   "discovery.reject",
   "discovery.promote",
+  "discovery.queries.manage",
   "catalog.review",
   "catalog.publish",
   "sources.manage",
@@ -27,7 +28,8 @@ export type AdminAccessResult =
 
 const capabilitiesByRole: Record<AdminRole, readonly AdminCapability[]> = {
   admin: adminCapabilities,
-  // Discovery rejection and promotion are admin only: the Engine answers 403 to a reviewer (engine #384).
+  // Discovery rejection, promotion and query configuration are admin only: the Engine answers 403 to a reviewer
+  // (engine #384, #385).
   reviewer: ["dashboard.view", "discovery.view", "catalog.review", "catalog.publish"],
 };
 
