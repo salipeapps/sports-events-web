@@ -27,6 +27,8 @@ describe("admin authorization", () => {
     expect(canAdmin("reviewer", "discovery.promote")).toBe(false);
     expect(canAdmin("admin", "discovery.reject")).toBe(true);
     expect(canAdmin("admin", "discovery.promote")).toBe(true);
+    expect(canAdmin("reviewer", "discovery.queries.manage")).toBe(false);
+    expect(canAdmin("admin", "discovery.queries.manage")).toBe(true);
   });
 
   it("provides a server-side guard for sensitive operations", () => {

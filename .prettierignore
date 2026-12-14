@@ -3,3 +3,5 @@
 next-env.d.ts
 coverage
 node_modules
+# Byte-for-byte copy of the Engine's cron contract vectors (engine #385); its sha256 is pinned in a test.
+src/domain/discoveryCronVectors.v1.json

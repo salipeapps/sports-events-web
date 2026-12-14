@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDiscoverySlot, nextDiscoverySlot } from "@/domain/discoveryCron";
 import { DiscoveryReviewActions } from "./DiscoveryReviewActions";
 import { reviewAvailability, reviewReasonLabel, type DiscoveryReviewAccess } from "./discoveryReview";
 
@@ -38,6 +39,24 @@ function date(value: string | null | undefined) {
   if (!value) return "Sin dato";
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? "Sin dato" : parsed.toLocaleString("es-ES", { timeZone: "Europe/Madrid" });
+}
+
+/**
+ * Schedule and theoretical next slot (engine #385, ADR §8). There is no scheduler deployed: a slot only runs if the
+ * operator launches the Discovery Job, and the Web says so.
+ */
+export function QuerySchedule({ expression, enabled }: { expression: string | null; enabled: boolean }) {
+  if (!expression) return <>Sin programación</>;
+  const next = nextDiscoverySlot(expression, new Date());
+  return (
+    <>
+      <code>{expression}</code>
+      <small className="admin-discovery-cell-detail">
+        {next ? "Próxima ranura: " + formatDiscoverySlot(next) : "Próxima ranura: no se puede calcular aquí"}
+        {enabled ? "" : " · en pausa, no se selecciona"} · solo se ejecuta si el operador lanza el Job
+      </small>
+    </>
+  );
 }
 
 function External({ url }: { url: string }) {
@@ -207,11 +226,14 @@ export function LiveDiscoveryOverview({
   data,
   params,
   reviewAccess,
+  queryManagement = false,
 }: {
   tab: LiveDiscoveryTab;
   data: DiscoveryPage<DiscoveryCandidate> | DiscoveryPage<DiscoveryQuery> | DiscoveryPage<DiscoveryProvider>;
   params: Record<string, string | undefined>;
   reviewAccess?: DiscoveryReviewAccess;
+  /** Admin with the query commands open (engine #385): create and manage links. */
+  queryManagement?: boolean;
 }) {
   return (
     <main className="admin-page admin-discovery-page">
@@ -249,6 +271,14 @@ export function LiveDiscoveryOverview({
             <Filters params={params} />
           </details>
         </section>
+      ) : null}
+      {tab === "consultas" && queryManagement ? (
+        <p className="admin-discovery-query-actions">
+          <Link href="/admin/discovery/queries/new">Nueva consulta</Link>
+          <small className="admin-muted-copy">
+            Las consultas nuevas nacen en pausa y sin programación. Ningún cambio lanza una búsqueda.
+          </small>
+        </p>
       ) : null}
       {data.items.length === 0 ? (
         <section className="admin-empty-state">
@@ -357,8 +387,10 @@ export function LiveDiscoveryOverview({
                       <th>Proveedor</th>
                       <th>Ámbito</th>
                       <th>Idioma</th>
+                      <th>Estado</th>
                       <th>Programación</th>
                       <th>Última ejecución</th>
+                      {queryManagement ? <th>Gestión</th> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -373,7 +405,10 @@ export function LiveDiscoveryOverview({
                           {show(q.geographicScope)} · {show(q.activityContext)}
                         </td>
                         <td>{show(q.localeHint)}</td>
-                        <td>{show(q.scheduleExpression)}</td>
+                        <td>{q.enabled ? "Activa" : "En pausa"}</td>
+                        <td>
+                          <QuerySchedule expression={q.scheduleExpression} enabled={q.enabled} />
+                        </td>
                         <td>
                           {q.lastExecutionId ? (
                             <Link href={"/admin/discovery/executions/" + encodeURIComponent(q.lastExecutionId)}>
@@ -383,6 +418,11 @@ export function LiveDiscoveryOverview({
                             "Sin ejecuciones"
                           )}
                         </td>
+                        {queryManagement ? (
+                          <td>
+                            <Link href={"/admin/discovery/queries/" + encodeURIComponent(q.id)}>Gestionar →</Link>
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
