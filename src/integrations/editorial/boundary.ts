@@ -5,7 +5,9 @@ import { decodeReason, isAsciiReason } from "@/domain/editorialImport";
 import { isSafeRegistrationUrl } from "@/domain/registration";
 import {
   discoveryQueryActions,
+  discoveryQueryBodyBytes,
   discoveryQueryFields,
+  discoveryQueryMaxBodyBytes,
   invalidDefinitionField,
   isDiscoveryText,
   isDiscoverySchedule,
@@ -1269,6 +1271,8 @@ export function validateDiscoveryQueryInput(
     if (schedule !== null && !isDiscoverySchedule(schedule)) fail("INVALID_REQUEST");
     engineBody.scheduleExpression = schedule;
   }
+  // The Engine refuses a body over its byte limit; say so here, before any call (`discoveryQueryMaxBodyBytes`).
+  if (discoveryQueryBodyBytes(engineBody) > discoveryQueryMaxBodyBytes) fail("INVALID_REQUEST");
   return { engineBody, expectedVersion };
 }
 

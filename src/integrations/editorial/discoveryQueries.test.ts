@@ -227,6 +227,20 @@ describe("discovery query input", () => {
     expect(() => validateDiscoveryQueryInput(command, body)).toThrow("INVALID_REQUEST");
   });
 
+  it("refuses a definition the Engine could not read whole (4096 bytes), even within its character limits", () => {
+    // Codex P2 on #108: 1024 + 128 + 256 CJK characters are valid texts but ~4.3 KB of UTF-8 JSON.
+    const wide = {
+      ...definition,
+      queryText: "赛".repeat(1024),
+      activityContext: "跑".repeat(128),
+      geographicScope: "城".repeat(256),
+    };
+    expect(() => validateDiscoveryQueryInput("create", wide)).toThrow("INVALID_REQUEST");
+    expect(() =>
+      validateDiscoveryQueryInput("create", { ...wide, activityContext: null, geographicScope: null }),
+    ).not.toThrow();
+  });
+
   it("forwards exactly the Engine body, with absent optional texts as null", () => {
     const { providerKey, queryText, resultLimit, requestBudget } = definition;
     expect(validateDiscoveryQueryInput("create", { providerKey, queryText, resultLimit, requestBudget })).toEqual({

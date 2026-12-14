@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDiscoverySlot, nextDiscoverySlot, parseDiscoveryCron } from "@/domain/discoveryCron";
 import {
+  discoveryQueryBodyBytes,
+  discoveryQueryMaxBodyBytes,
   discoveryTextLimits,
   invalidDefinitionField,
   isDiscoverySchedule,
@@ -222,8 +224,18 @@ export function DiscoveryQueryManager({
       );
       return;
     }
+    const payload =
+      queryId === null ? definition : { expectedConfigurationVersion: state?.configurationVersion, ...definition };
+    if (discoveryQueryBodyBytes(payload) > discoveryQueryMaxBodyBytes) {
+      setResult("");
+      setError(
+        "La consulta ocupa demasiado: el Engine admite hasta 4096 bytes por petición. Acorta los textos (los " +
+          "caracteres no latinos ocupan más de un byte).",
+      );
+      return;
+    }
     if (queryId === null) void send("create", definition);
-    else if (state) void send("update", { expectedConfigurationVersion: state.configurationVersion, ...definition });
+    else if (state) void send("update", payload);
   }
 
   function submitSchedule(expression: string | null) {

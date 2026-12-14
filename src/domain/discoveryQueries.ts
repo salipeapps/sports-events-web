@@ -60,6 +60,16 @@ export interface DiscoveryQueryReceipt {
   recordedAt: string;
 }
 
+/**
+ * The Engine reads at most 4096 bytes of a query command body (`EditorialDiscoveryQueryController.MAX_BYTES`). Texts
+ * within their character limits can still exceed it in UTF-8 (1024 CJK characters are ~3 KB), so the form and the
+ * BFF measure the exact JSON the Engine will receive and refuse it with a clear message instead of a generic 400.
+ */
+export const discoveryQueryMaxBodyBytes = 4096;
+export function discoveryQueryBodyBytes(body: Record<string, unknown>): number {
+  return new TextEncoder().encode(JSON.stringify(body)).byteLength;
+}
+
 export const providerKeyPattern = /^[a-z][a-z0-9_-]{0,63}$/;
 export const discoveryTextLimits = { queryText: 1024, activityContext: 128, geographicScope: 256, localeHint: 35 };
 
