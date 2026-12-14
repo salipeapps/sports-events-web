@@ -327,7 +327,7 @@ export function EditorialInspector({
   }
 
   return (
-    <section>
+    <section className="admin-page admin-workbench">
       <h1>Inspección editorial B1</h1>
       <p>
         <Link href="/admin/editorial">Buscar otro candidato</Link>
@@ -348,7 +348,7 @@ export function EditorialInspector({
       {result ? <p role="status">{result}</p> : null}
       {candidate && (
         <>
-          <dl>
+          <dl className="admin-workbench-card admin-workbench-facts">
             <dt>Actividad</dt>
             <dd>{candidate.title}</dd>
             <dt>Estado</dt>
@@ -448,7 +448,7 @@ export function EditorialInspector({
           {role === "reviewer" && candidate.publicationStatus === "published" && (
             <p>Solo un administrador puede cambiar una publicación activa.</p>
           )}
-          <form onSubmit={submit}>
+          <form className="admin-workbench-card admin-workbench-form" onSubmit={submit}>
             <label htmlFor="editorial-action">Decisión</label>
             <select
               id="editorial-action"

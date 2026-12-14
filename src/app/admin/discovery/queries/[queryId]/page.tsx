@@ -14,7 +14,7 @@ export default async function DiscoveryQueryPage({ params }: { params: Promise<{
   const { queryId } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(queryId)) notFound();
   return (
-    <main className="admin-page admin-discovery-page">
+    <main className="admin-page admin-workbench">
       <p>
         <Link href="/admin/discovery?tab=consultas">← Consultas</Link>
       </p>
