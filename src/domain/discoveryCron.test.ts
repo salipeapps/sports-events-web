@@ -83,6 +83,35 @@ describe("next slot", () => {
       "2028-02-29T11:00:00.000Z",
     );
     expect(nextDiscoverySlot("0 12 30 2 *", new Date("2026-12-14T00:00:00Z"))).toBeNull();
+    expect(latestDiscoverySlot("0 12 29 2 *", new Date("2026-12-14T00:00:00Z"))?.toISOString()).toBe(
+      "2024-02-29T11:00:00.000Z",
+    );
+  });
+
+  it("answers rare and impossible dates quickly enough for a form preview (Codex P2 on #108)", () => {
+    const at = new Date("2026-12-14T00:00:00Z");
+    const started = performance.now();
+    for (const expression of ["0 12 30 2 *", "0 12 31 4,6,9,11 *", "0 12 29 2 *", "59 23 31 12 *"]) {
+      nextDiscoverySlot(expression, at);
+      latestDiscoverySlot(expression, at);
+    }
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
+  it("does not skip midnight when a day is stepped over across a clock change", () => {
+    // 00:00 on the days right after the spring gap and the autumn overlap.
+    expect(nextDiscoverySlot("0 0 30 3 *", new Date("2025-03-29T12:00:00Z"))?.toISOString()).toBe(
+      "2025-03-29T23:00:00.000Z",
+    );
+    expect(nextDiscoverySlot("0 0 27 10 *", new Date("2025-10-25T12:00:00Z"))?.toISOString()).toBe(
+      "2025-10-26T23:00:00.000Z",
+    );
+    expect(latestDiscoverySlot("0 23 29 3 *", new Date("2025-03-31T12:00:00Z"))?.toISOString()).toBe(
+      "2025-03-29T22:00:00.000Z",
+    );
+    expect(latestDiscoverySlot("0 23 26 10 *", new Date("2025-10-28T12:00:00Z"))?.toISOString()).toBe(
+      "2025-10-26T22:00:00.000Z",
+    );
   });
 });
 

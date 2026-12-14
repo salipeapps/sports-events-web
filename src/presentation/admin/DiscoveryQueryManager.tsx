@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { formatDiscoverySlot, nextDiscoverySlot, parseDiscoveryCron } from "@/domain/discoveryCron";
 import {
   discoveryQueryBodyBytes,
@@ -76,6 +76,20 @@ const emptyDraft: Draft = {
   resultLimit: "10",
   requestBudget: "1",
 };
+/** What a refresh replaces: after a command, only the part it changed, so other unsaved edits survive. */
+type Refresh = { definition: boolean; schedule: boolean };
+const refreshAll: Refresh = { definition: true, schedule: true };
+const refreshAfter: Record<Command, Refresh> = {
+  create: refreshAll,
+  update: { definition: true, schedule: false },
+  pause: { definition: false, schedule: false },
+  resume: { definition: false, schedule: false },
+  schedule: { definition: false, schedule: true },
+};
+function sameDraft(a: Draft, b: Draft) {
+  return (Object.keys(a) as (keyof Draft)[]).every((name) => a[name] === b[name]);
+}
+
 function toDraft(state: DiscoveryQueryState): Draft {
   return {
     providerKey: state.providerKey,
@@ -140,25 +154,39 @@ export function DiscoveryQueryManager({
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState("");
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
+  const saved = useRef<DiscoveryQueryState | null>(null);
 
-  const load = useCallback(async () => {
-    if (!queryId) return;
-    setLoadError("");
-    try {
-      const response = await fetch(base + "/" + queryId, { credentials: "same-origin", cache: "no-store" });
-      const value = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!response.ok || value.queryId !== queryId) {
-        setLoadError(errorLabels[String(value.code ?? "")] ?? "No se ha podido leer la consulta. Recarga la página.");
-        return;
+  const load = useCallback(
+    async (refresh: Refresh = refreshAll) => {
+      if (!queryId) return;
+      setLoadError("");
+      try {
+        const response = await fetch(base + "/" + queryId, { credentials: "same-origin", cache: "no-store" });
+        const value = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!response.ok || value.queryId !== queryId) {
+          setLoadError(errorLabels[String(value.code ?? "")] ?? "No se ha podido leer la consulta. Recarga la página.");
+          return;
+        }
+        const next = value as unknown as DiscoveryQueryState;
+        const previous = saved.current;
+        saved.current = next;
+        setState(next);
+        // A field the admin edited and has not saved is kept, unless this refresh is for the command that saved it
+        // or a conflict asks to review the Engine's values. The version always comes from the Engine.
+        setDraft((current) =>
+          refresh.definition || !previous || sameDraft(current, toDraft(previous)) ? toDraft(next) : current,
+        );
+        setSchedule((current) =>
+          refresh.schedule || !previous || current === (previous.scheduleExpression ?? "")
+            ? (next.scheduleExpression ?? "")
+            : current,
+        );
+      } catch {
+        setLoadError("No se ha podido leer la consulta. Recarga la página.");
       }
-      const next = value as unknown as DiscoveryQueryState;
-      setState(next);
-      setDraft(toDraft(next));
-      setSchedule(next.scheduleExpression ?? "");
-    } catch {
-      setLoadError("No se ha podido leer la consulta. Recarga la página.");
-    }
-  }, [queryId]);
+    },
+    [queryId],
+  );
 
   useEffect(() => {
     // The form opens with the configuration the Engine has now: its version is the concurrency token.
@@ -189,7 +217,7 @@ export function DiscoveryQueryManager({
         const code = String(value.code ?? "");
         if (definitive.includes(code)) pending.current = null;
         setError(errorLabels[code] ?? uncertain);
-        if (code === "CONFLICT") await load();
+        if (code === "CONFLICT") await load(refreshAll);
         return;
       }
       if (value.commandKey !== key) {
@@ -199,7 +227,7 @@ export function DiscoveryQueryManager({
       pending.current = null;
       setResult(describeReceipt(value));
       if (command === "create") setCreated(String(value.queryId));
-      else await load();
+      else await load(refreshAfter[command]);
     } catch {
       setError(uncertain);
     } finally {
@@ -253,7 +281,13 @@ export function DiscoveryQueryManager({
       setDraft((current) => ({ ...current, [name]: event.target.value }));
   const disabled = busy !== null || (queryId !== null && !state) || created !== null;
   const preview = schedule.trim() === "" ? null : schedule;
-  const previewSlot = preview && parseDiscoveryCron(preview) ? nextDiscoverySlot(preview, new Date()) : null;
+  // The preview depends only on the schedule, and is computed off the urgent render so typing stays responsive.
+  const deferredPreview = useDeferredValue(preview);
+  const previewSlot = useMemo(
+    () =>
+      deferredPreview && parseDiscoveryCron(deferredPreview) ? nextDiscoverySlot(deferredPreview, new Date()) : null,
+    [deferredPreview],
+  );
 
   if (queryId && loadError && !state) return <p role="alert">{loadError}</p>;
   if (queryId && !state) return <p role="status">Leyendo la consulta…</p>;

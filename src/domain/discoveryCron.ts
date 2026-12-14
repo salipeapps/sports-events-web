@@ -102,19 +102,28 @@ function wallHour(hourStart: number) {
     weekday: weekdayIndex[parts.weekday],
   };
 }
-function hourMatches(cron: DiscoveryCron, hourStart: number): boolean {
+/**
+ * Hours to step from `hourStart`: 1 when its Madrid day matches, otherwise as far as possible without leaving that
+ * day. A Madrid day has 23 to 25 real hours, so `23 - hour` real hours forward (or `hour - 1` back) always stays in
+ * it, and the next step reaches the adjacent day's first or last hour. This keeps a search for a rare date such as
+ * 29 February at about two formatted hours per day instead of 24 (Codex P2 on #108).
+ */
+function step(cron: DiscoveryCron, hourStart: number, forward: boolean): number | "match" {
   const wall = wallHour(hourStart);
-  return (
-    cron.months.has(wall.month) &&
-    cron.days.has(wall.day) &&
-    cron.weekdays.has(wall.weekday) &&
-    cron.hours.has(wall.hour)
-  );
+  if (cron.months.has(wall.month) && cron.days.has(wall.day) && cron.weekdays.has(wall.weekday))
+    return cron.hours.has(wall.hour) ? "match" : 1;
+  return Math.max(1, forward ? 23 - wall.hour : wall.hour - 1);
 }
+
+/** Largest day of each month, leap years included. */
+const monthDays = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function evaluable(expression: string): DiscoveryCron | null {
   const cron = parseDiscoveryCron(expression);
-  return cron && !cron.ambiguousDays ? cron : null;
+  if (!cron || cron.ambiguousDays) return null;
+  // A date no month has (30 February, 31 April) never matches: answer at once instead of scanning the horizon.
+  const reachable = [...cron.months].some((month) => [...cron.days].some((day) => day <= monthDays[month]));
+  return reachable ? cron : null;
 }
 
 /** Latest slot at or before `at`, or `null` (also for an expression this evaluator cannot show). */
@@ -124,13 +133,18 @@ export function latestDiscoverySlot(expression: string, at: Date): Date | null {
   const now = at.getTime();
   const minutes = [...cron.minutes].sort((a, b) => b - a);
   const first = Math.floor(now / hourMs) * hourMs;
-  for (let index = 0; index <= horizonHours; index += 1) {
+  for (let index = 0; index <= horizonHours;) {
     const hourStart = first - index * hourMs;
-    if (!hourMatches(cron, hourStart)) continue;
+    const next = step(cron, hourStart, false);
+    if (next !== "match") {
+      index += next;
+      continue;
+    }
     for (const minute of minutes) {
       const slot = hourStart + minute * minuteMs;
       if (slot <= now) return new Date(slot);
     }
+    index += 1;
   }
   return null;
 }
@@ -142,13 +156,18 @@ export function nextDiscoverySlot(expression: string, at: Date): Date | null {
   const now = at.getTime();
   const minutes = [...cron.minutes].sort((a, b) => a - b);
   const first = Math.floor(now / hourMs) * hourMs;
-  for (let index = 0; index <= horizonHours; index += 1) {
+  for (let index = 0; index <= horizonHours;) {
     const hourStart = first + index * hourMs;
-    if (!hourMatches(cron, hourStart)) continue;
+    const next = step(cron, hourStart, true);
+    if (next !== "match") {
+      index += next;
+      continue;
+    }
     for (const minute of minutes) {
       const slot = hourStart + minute * minuteMs;
       if (slot > now) return new Date(slot);
     }
+    index += 1;
   }
   return null;
 }
