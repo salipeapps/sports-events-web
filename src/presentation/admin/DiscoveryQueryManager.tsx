@@ -293,15 +293,15 @@ export function DiscoveryQueryManager({
   if (queryId && !state) return <p role="status">Leyendo la consulta…</p>;
 
   return (
-    <div className="admin-discovery-query-manager">
+    <div className="admin-workbench">
       {state ? (
-        <section aria-labelledby="discovery-query-state">
+        <section className="admin-workbench-card" aria-labelledby="discovery-query-state">
           <h2 id="discovery-query-state">Estado</h2>
           <p>
             {state.enabled ? "Activa" : "En pausa"} · versión {state.configurationVersion} ·{" "}
             {state.scheduleExpression ? <code>{state.scheduleExpression}</code> : "sin programación"}
           </p>
-          <p>
+          <p className="admin-workbench-actions">
             <button
               type="button"
               disabled={disabled}
@@ -321,7 +321,11 @@ export function DiscoveryQueryManager({
         </section>
       ) : null}
 
-      <form onSubmit={submitDefinition} aria-labelledby="discovery-query-definition">
+      <form
+        className="admin-workbench-card admin-workbench-fields"
+        onSubmit={submitDefinition}
+        aria-labelledby="discovery-query-definition"
+      >
         <h2 id="discovery-query-definition">{queryId ? "Definición" : "Nueva consulta"}</h2>
         {queryId ? null : (
           <p className="admin-muted-copy">
@@ -413,7 +417,7 @@ export function DiscoveryQueryManager({
             required
           />
         </label>
-        <p>
+        <p className="admin-workbench-actions">
           <button type="submit" disabled={disabled}>
             {busy === "create" || busy === "update" ? "Enviando…" : queryId ? "Guardar definición" : "Crear consulta"}
           </button>
@@ -421,7 +425,7 @@ export function DiscoveryQueryManager({
       </form>
 
       {state ? (
-        <section aria-labelledby="discovery-query-schedule">
+        <section className="admin-workbench-card" aria-labelledby="discovery-query-schedule">
           <h2 id="discovery-query-schedule">Programación</h2>
           <label>
             Cron numérico de cinco campos, hora de Madrid
@@ -444,7 +448,7 @@ export function DiscoveryQueryManager({
                   ? "Expresión válida; la próxima ranura no se puede calcular aquí."
                   : "Expresión no válida: usa cinco campos numéricos (minuto, hora, día, mes, día de la semana)."}
           </p>
-          <p>
+          <p className="admin-workbench-actions">
             <button type="button" disabled={disabled || preview === null} onClick={() => submitSchedule(preview)}>
               {busy === "schedule" ? "Enviando…" : "Guardar programación"}
             </button>{" "}

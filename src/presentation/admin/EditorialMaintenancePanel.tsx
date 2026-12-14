@@ -96,7 +96,7 @@ export function EditorialMaintenancePanel({
   }
 
   return (
-    <section aria-labelledby="editorial-maintenance-title">
+    <section className="admin-workbench-card" aria-labelledby="editorial-maintenance-title">
       <h2 id="editorial-maintenance-title">Mantenimiento</h2>
       <p>
         Pide al Engine que vuelva a consultar la fuente de este candidato o que lo vuelva a procesar. Solo se registra
@@ -111,7 +111,7 @@ export function EditorialMaintenancePanel({
           disabled={busy !== null}
         />
       </label>
-      <p>
+      <p className="admin-workbench-actions">
         {(["REQUERY", "REPROCESS"] as const).map((action) => (
           <button key={action} type="button" disabled={busy !== null} onClick={() => void send(action)}>
             {busy === action ? "Enviando…" : actionLabels[action]}

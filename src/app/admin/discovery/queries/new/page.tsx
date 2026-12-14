@@ -11,7 +11,7 @@ export const revalidate = 0;
 export default async function NewDiscoveryQueryPage() {
   await requireAdminAccess("discovery.queries.manage");
   return (
-    <main className="admin-page admin-discovery-page">
+    <main className="admin-page admin-workbench">
       <p>
         <Link href="/admin/discovery?tab=consultas">← Consultas</Link>
       </p>
