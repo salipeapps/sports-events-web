@@ -1313,9 +1313,7 @@ export function normalizeDiscoveryQueryState(raw: unknown, queryId: string): Dis
     enabled: raw.enabled,
     scheduleExpression: raw.scheduleExpression as string | null,
     // Absent stays absent: never turned into `null` ("no request"), which would invent a state.
-    ...(Object.hasOwn(raw, "pendingRunRequest")
-      ? { pendingRunRequest: raw.pendingRunRequest as string | null }
-      : {}),
+    ...(Object.hasOwn(raw, "pendingRunRequest") ? { pendingRunRequest: raw.pendingRunRequest as string | null } : {}),
   };
 }
 
