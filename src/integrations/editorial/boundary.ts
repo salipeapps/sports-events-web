@@ -14,6 +14,7 @@ import {
   invalidDefinitionField,
   isDiscoveryText,
   isDiscoverySchedule,
+  isPendingRunRequestInstant,
   toDefinition,
   type DiscoveryQueryCommand,
   type DiscoveryQueryField,
@@ -1298,7 +1299,11 @@ export function normalizeDiscoveryQueryState(raw: unknown, queryId: string): Dis
     invalidDefinitionField(raw) !== null ||
     !nullableText(raw.activityContext, 128) ||
     !nullableText(raw.geographicScope, 256) ||
-    !nullableText(raw.localeHint, 35)
+    !nullableText(raw.localeHint, 35) ||
+    // Engine #432: an instant, `null`, or the key absent (option off = unknown). `undefined` as a value is not JSON.
+    (Object.hasOwn(raw, "pendingRunRequest") &&
+      raw.pendingRunRequest !== null &&
+      !isPendingRunRequestInstant(raw.pendingRunRequest))
   )
     fail("INCOMPATIBLE_CONTRACT");
   return {
@@ -1307,6 +1312,10 @@ export function normalizeDiscoveryQueryState(raw: unknown, queryId: string): Dis
     ...toDefinition(raw),
     enabled: raw.enabled,
     scheduleExpression: raw.scheduleExpression as string | null,
+    // Absent stays absent: never turned into `null` ("no request"), which would invent a state.
+    ...(Object.hasOwn(raw, "pendingRunRequest")
+      ? { pendingRunRequest: raw.pendingRunRequest as string | null }
+      : {}),
   };
 }
 
