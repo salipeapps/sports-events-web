@@ -312,7 +312,11 @@ test("ES/EN interface: lang, language switch, English detail URL, outbound beaco
   const id = "00000000-0000-4000-8000-000000000001";
   await page.goto("/?periodo=finde");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await page.getByRole("link", { name: "View this page in English" }).click();
+  // The loading fallback (`(home)/loading.tsx`) has no search yet, so its switch points to the bare /en. On a slow
+  // dev server the click could land on it: wait for the streamed page, whose switch keeps the period.
+  const switchToEnglish = page.getByRole("link", { name: "View this page in English" });
+  await expect(switchToEnglish).toHaveAttribute("href", "/en?periodo=finde#activities");
+  await switchToEnglish.click();
   await expect(page).toHaveURL(/\/en\?periodo=finde#activities$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your next planstarts here.");
