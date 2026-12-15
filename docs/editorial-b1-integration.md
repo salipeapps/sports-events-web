@@ -370,3 +370,41 @@ Además de las puertas B1:
 
 Marcha atrás: `EDITORIAL_DISCOVERY_QUERIES_ENABLED=disabled`. Pruebas: `src/integrations/editorial/discoveryQueries.test.ts`
 y `src/domain/discoveryCron.test.ts`.
+
+## Solicitudes de ejecución de consultas de Discovery (Engine #419, fase B)
+
+En `/admin/discovery/queries/[queryId]`, sección «Ejecución», solo para admin: botón **«Solicitar ejecución»**.
+
+| BFF                                                               | Engine                                      | Efecto                                       |
+| ----------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------- |
+| `POST /api/internal/editorial/discovery/queries/{id}/run-request` | `POST …/discovery/queries/{id}/run-request` | Registra una solicitud pendiente, con recibo |
+
+- **Qué hace el Engine**: solo registra la solicitud (recibo `DISCOVERY_QUERY_RUN`). **No lanza la búsqueda**, no
+  crea ejecuciones ni reserva cuota. La atiende el Job de Discovery cuando el operador lo lanza con la acción
+  `requested` (una solicitud por invocación), con la reserva atómica de cuota de siempre.
+- **Cuerpo**: exactamente `{"expectedConfigurationVersion": n}`, con la versión leída. `409 CONFLICT` recarga la
+  consulta.
+- **Respuestas**:
+  - `QUEUED`: solicitud nueva; la Web muestra «Solicitud pendiente desde …».
+  - `ALREADY_QUEUED`: ya había una pendiente de esa consulta; no se registra otra y se muestra su clave.
+  - `409` `QUERY_DISABLED`, `PROVIDER_DISABLED`, `EXECUTION_IN_PROGRESS` o `QUOTA_EXHAUSTED`: no se podría ejecutar
+    ahora; sin recibo. El BFF las reenvía solo por código.
+- **Recibo**: solo el de esta solicitud: misma clave, acción y consulta; la versión enviada sin cambios y
+  `changedFields: []`; `queuedCommandKey` es la propia clave si `QUEUED` y otra si `ALREADY_QUEUED`.
+- **Estado pendiente**: el Engine aún no lo expone en la lectura de la consulta (`pendingRunRequest` del ADR), así
+  que la Web solo lo conoce por el recibo de la última solicitud de la página. Al recargar se pierde; pulsar de nuevo
+  responde `ALREADY_QUEUED` si sigue pendiente.
+- **Revisor**: `403` en el BFF, sin llamar al Engine. Con la consulta en pausa el botón está desactivado.
+
+### Activación (desactivada por defecto)
+
+Además de las puertas de la fase A:
+
+1. `EDITORIAL_ENGINE_DISCOVERY_RUN_REQUESTS_REVIEWED_SHA=d3f4f0382752eac76027db3a497ad2c174d844db`: el commit del
+   Engine que introdujo el endpoint (#422). No es el commit desplegado.
+2. `EDITORIAL_DISCOVERY_RUN_REQUESTS_ENABLED=enabled`.
+3. En el Engine, `EDITORIAL_DISCOVERY_QUERY_RUN_REQUESTS_ENABLED=true` (encendido en STAGING el 15/12/2026, revisión
+   `00060-kag`). Con él apagado, el Engine responde `404 NOT_CONFIGURED`.
+
+Marcha atrás: `EDITORIAL_DISCOVERY_RUN_REQUESTS_ENABLED=disabled`; la sección desaparece. Pruebas:
+`src/integrations/editorial/discoveryRunRequests.test.ts`.

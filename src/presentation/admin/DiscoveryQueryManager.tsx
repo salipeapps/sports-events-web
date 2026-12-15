@@ -21,7 +21,7 @@ export interface DiscoveryProviderOption {
   maxRequestsPerExecution: number | null;
 }
 
-type Command = "create" | "update" | "pause" | "resume" | "schedule";
+type Command = "create" | "update" | "pause" | "resume" | "schedule" | "run-request";
 
 const base = "/api/internal/editorial/discovery/queries";
 const fieldLabels: Record<DiscoveryQueryField, string> = {
@@ -54,9 +54,36 @@ const errorLabels: Record<string, string> = {
   RATE_LIMITED: "Hay demasiadas solicitudes a la vez. Espera un segundo y reinténtalo.",
   UNAUTHENTICATED: "La sesión ha caducado. Vuelve a iniciar sesión.",
   INCOMPATIBLE_CONTRACT: "La respuesta del Engine no es la esperada. No se ha podido confirmar el cambio.",
+  QUERY_DISABLED: "La consulta está en pausa: reanúdala para solicitar una ejecución.",
+  PROVIDER_DISABLED:
+    "El proveedor está desactivado o su máximo por ejecución es menor que el presupuesto de la consulta. No se ha registrado la solicitud.",
+  EXECUTION_IN_PROGRESS: "La consulta ya tiene una ejecución en curso. No se ha registrado la solicitud.",
+  QUOTA_EXHAUSTED: "No queda cuota del proveedor hoy o este mes para esta consulta. No se ha registrado la solicitud.",
 };
 const uncertain = "No se ha podido confirmar el cambio. Puedes reintentarlo: no se registrará dos veces.";
-const definitive = ["INVALID_REQUEST", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "NOT_CONFIGURED"];
+const definitive = [
+  "INVALID_REQUEST",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "NOT_CONFIGURED",
+  "QUERY_DISABLED",
+  "PROVIDER_DISABLED",
+  "EXECUTION_IN_PROGRESS",
+  "QUOTA_EXHAUSTED",
+];
+const madridTime = new Intl.DateTimeFormat("es-ES", {
+  timeZone: "Europe/Madrid",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+/** What the admin knows of the pending request: from the receipt of this page's last request (engine #419). */
+interface RunRequestStatus {
+  outcome: "QUEUED" | "ALREADY_QUEUED";
+  queuedCommandKey: string;
+  recordedAt: string;
+}
 
 interface Draft {
   providerKey: string;
@@ -85,6 +112,7 @@ const refreshAfter: Record<Command, Refresh> = {
   pause: { definition: false, schedule: false },
   resume: { definition: false, schedule: false },
   schedule: { definition: false, schedule: true },
+  "run-request": { definition: false, schedule: false },
 };
 function sameDraft(a: Draft, b: Draft) {
   return (Object.keys(a) as (keyof Draft)[]).every((name) => a[name] === b[name]);
@@ -140,10 +168,13 @@ function describeReceipt(value: Record<string, unknown>): string {
 export function DiscoveryQueryManager({
   queryId,
   providers,
+  runRequests = false,
 }: {
   /** `null` creates a new query. */
   queryId: string | null;
   providers: DiscoveryProviderOption[];
+  /** Run requests are open in this deployment (engine #419, its own switch). */
+  runRequests?: boolean;
 }) {
   const [state, setState] = useState<DiscoveryQueryState | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -153,6 +184,7 @@ export function DiscoveryQueryManager({
   const [result, setResult] = useState("");
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [runRequest, setRunRequest] = useState<RunRequestStatus | null>(null);
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const saved = useRef<DiscoveryQueryState | null>(null);
 
@@ -225,6 +257,16 @@ export function DiscoveryQueryManager({
         return;
       }
       pending.current = null;
+      if (command === "run-request") {
+        const status = value as unknown as RunRequestStatus;
+        setRunRequest(status);
+        setResult(
+          status.outcome === "QUEUED"
+            ? "Solicitud registrada. Queda pendiente hasta que el operador lance el Job de Discovery."
+            : "Ya había una solicitud pendiente de esta consulta: no se ha registrado otra.",
+        );
+        return;
+      }
       setResult(describeReceipt(value));
       if (command === "create") setCreated(String(value.queryId));
       else await load(refreshAfter[command]);
@@ -317,6 +359,42 @@ export function DiscoveryQueryManager({
           <p className="admin-muted-copy">
             Reanudar o programar no lanza búsquedas: la consulta solo se ejecuta si el operador lanza el Job de
             Discovery, que vuelve a aplicar la cuota del proveedor.
+          </p>
+        </section>
+      ) : null}
+
+      {state && runRequests ? (
+        <section className="admin-workbench-card" aria-labelledby="discovery-query-run">
+          <h2 id="discovery-query-run">Ejecución</h2>
+          {runRequest ? (
+            <p role="status">
+              {runRequest.outcome === "QUEUED"
+                ? "Solicitud pendiente desde " + madridTime.format(new Date(runRequest.recordedAt)) + "."
+                : "Hay una solicitud pendiente anterior (comprobado a las " +
+                  madridTime.format(new Date(runRequest.recordedAt)) +
+                  ")."}{" "}
+              <span className="admin-muted-copy">
+                Clave <code>{runRequest.queuedCommandKey}</code>
+              </span>
+            </p>
+          ) : null}
+          <p className="admin-workbench-actions">
+            <button
+              type="button"
+              disabled={disabled || !state.enabled}
+              onClick={() => void send("run-request", { expectedConfigurationVersion: state.configurationVersion })}
+            >
+              {busy === "run-request" ? "Enviando…" : "Solicitar ejecución"}
+            </button>
+          </p>
+          <p className="admin-muted-copy">
+            {state.enabled
+              ? "Solicitar no lanza la búsqueda: queda pendiente hasta que el operador lance el Job de Discovery, que " +
+                "atiende una solicitud cada vez y gasta como máximo " +
+                state.requestBudget +
+                (state.requestBudget === 1 ? " búsqueda" : " búsquedas") +
+                " del proveedor si queda cuota. Solo puede haber una solicitud pendiente por consulta."
+              : "La consulta está en pausa: reanúdala para solicitar una ejecución."}
           </p>
         </section>
       ) : null}
