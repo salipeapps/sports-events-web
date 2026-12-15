@@ -391,9 +391,10 @@ En `/admin/discovery/queries/[queryId]`, sección «Ejecución», solo para admi
     ahora; sin recibo. El BFF las reenvía solo por código.
 - **Recibo**: solo el de esta solicitud: misma clave, acción y consulta; la versión enviada sin cambios y
   `changedFields: []`; `queuedCommandKey` es la propia clave si `QUEUED` y otra si `ALREADY_QUEUED`.
-- **Estado pendiente**: el Engine aún no lo expone en la lectura de la consulta (`pendingRunRequest` del ADR), así
-  que la Web solo lo conoce por el recibo de la última solicitud de la página. Al recargar se pierde; pulsar de nuevo
-  responde `ALREADY_QUEUED` si sigue pendiente.
+- **Estado pendiente** (engine #432, depende de engine #433): la lectura de la consulta trae `pendingRunRequest`: la
+  hora de la solicitud pendiente más antigua, `null` si no hay, o la clave **ausente** con la opción del Engine
+  desactivada (estado desconocido: no se muestra nada). La Web muestra «Solicitud pendiente desde <hora de Madrid>»
+  solo con hora, y vuelve a leer la consulta tras `QUEUED`/`ALREADY_QUEUED`. No hay id de recibo, actor ni texto.
 - **Revisor**: `403` en el BFF, sin llamar al Engine. Con la consulta en pausa el botón está desactivado.
 
 ### Activación (desactivada por defecto)

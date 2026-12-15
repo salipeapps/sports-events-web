@@ -72,6 +72,21 @@ export interface DiscoveryQueryState extends DiscoveryQueryDefinition {
   configurationVersion: number;
   enabled: boolean;
   scheduleExpression: string | null;
+  /**
+   * Engine #432: instant of the oldest pending run request, or `null` when there is none. ABSENT (key missing) while
+   * the Engine's run-requests option is off: the state is unknown, which is not the same as `null`.
+   */
+  pendingRunRequest?: string | null;
+}
+
+/** ISO-8601 instant with an explicit offset, as the Engine writes it; anything else is not a pending-request time. */
+export function isPendingRunRequestInstant(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 64 &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
 }
 
 export interface DiscoveryQueryReceipt {

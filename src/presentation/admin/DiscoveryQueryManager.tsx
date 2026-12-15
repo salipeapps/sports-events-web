@@ -78,11 +78,13 @@ const madridTime = new Intl.DateTimeFormat("es-ES", {
   timeStyle: "short",
 });
 
-/** What the admin knows of the pending request: from the receipt of this page's last request (engine #419). */
-interface RunRequestStatus {
-  outcome: "QUEUED" | "ALREADY_QUEUED";
-  queuedCommandKey: string;
-  recordedAt: string;
+/**
+ * The pending run request as the Engine reads it (engine #432): only its time. `null` (none) and `undefined`
+ * (option off, unknown) show nothing: "no request" is never written out.
+ */
+export function PendingRunRequestNotice({ pendingRunRequest }: { pendingRunRequest: string | null | undefined }) {
+  if (!pendingRunRequest || !Number.isFinite(Date.parse(pendingRunRequest))) return null;
+  return <p role="status">Solicitud pendiente desde {madridTime.format(new Date(pendingRunRequest))}.</p>;
 }
 
 interface Draft {
@@ -112,6 +114,7 @@ const refreshAfter: Record<Command, Refresh> = {
   pause: { definition: false, schedule: false },
   resume: { definition: false, schedule: false },
   schedule: { definition: false, schedule: true },
+  // Only the pending-request time changes; the form is left as the admin has it.
   "run-request": { definition: false, schedule: false },
 };
 function sameDraft(a: Draft, b: Draft) {
@@ -184,7 +187,6 @@ export function DiscoveryQueryManager({
   const [result, setResult] = useState("");
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [runRequest, setRunRequest] = useState<RunRequestStatus | null>(null);
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const saved = useRef<DiscoveryQueryState | null>(null);
 
@@ -258,13 +260,13 @@ export function DiscoveryQueryManager({
       }
       pending.current = null;
       if (command === "run-request") {
-        const status = value as unknown as RunRequestStatus;
-        setRunRequest(status);
         setResult(
-          status.outcome === "QUEUED"
+          value.outcome === "QUEUED"
             ? "Solicitud registrada. Queda pendiente hasta que el operador lance el Job de Discovery."
             : "Ya había una solicitud pendiente de esta consulta: no se ha registrado otra.",
         );
+        // Read it back, so this page shows what another admin session will see.
+        await load(refreshAfter[command]);
         return;
       }
       setResult(describeReceipt(value));
@@ -366,18 +368,7 @@ export function DiscoveryQueryManager({
       {state && runRequests ? (
         <section className="admin-workbench-card" aria-labelledby="discovery-query-run">
           <h2 id="discovery-query-run">Ejecución</h2>
-          {runRequest ? (
-            <p role="status">
-              {runRequest.outcome === "QUEUED"
-                ? "Solicitud pendiente desde " + madridTime.format(new Date(runRequest.recordedAt)) + "."
-                : "Hay una solicitud pendiente anterior (comprobado a las " +
-                  madridTime.format(new Date(runRequest.recordedAt)) +
-                  ")."}{" "}
-              <span className="admin-muted-copy">
-                Clave <code>{runRequest.queuedCommandKey}</code>
-              </span>
-            </p>
-          ) : null}
+          <PendingRunRequestNotice pendingRunRequest={state.pendingRunRequest} />
           <p className="admin-workbench-actions">
             <button
               type="button"

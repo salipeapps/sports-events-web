@@ -369,6 +369,44 @@ describe("discovery query read", () => {
     expect(ctx.warmup).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an instant", { pendingRunRequest: "2026-12-15T09:30:00Z" }],
+    ["an offset instant", { pendingRunRequest: "2026-12-15T10:30:00.123456+01:00" }],
+    ["null", { pendingRunRequest: null }],
+  ])("keeps pendingRunRequest as %s", async (_name, extra) => {
+    const ctx = setup();
+    ctx.fetcher.mockResolvedValueOnce(upstream({ ...state, ...extra }));
+    const response = await ctx.read();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ...state, ...extra });
+  });
+
+  it("leaves pendingRunRequest absent when the Engine omits it (unknown, not null)", async () => {
+    const ctx = setup();
+    ctx.fetcher.mockResolvedValueOnce(upstream(state));
+    const body = await (await ctx.read()).json();
+    expect(Object.hasOwn(body, "pendingRunRequest")).toBe(false);
+  });
+
+  it("drops unknown keys, so no receipt id or actor can reach the page", async () => {
+    const ctx = setup();
+    ctx.fetcher.mockResolvedValueOnce(
+      upstream({ ...state, pendingRunRequest: "2026-12-15T09:30:00Z", commandKey: key, actor }),
+    );
+    expect(await (await ctx.read()).json()).toEqual({ ...state, pendingRunRequest: "2026-12-15T09:30:00Z" });
+  });
+
+  it.each(["", "ayer", "2026-12-15", "2026-13-45T00:00:00Z", 1765791000000, true, {}])(
+    "treats pendingRunRequest %j as incompatible",
+    async (bad) => {
+      const ctx = setup();
+      ctx.fetcher.mockResolvedValueOnce(upstream({ ...state, pendingRunRequest: bad }));
+      const response = await ctx.read();
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ code: "INCOMPATIBLE_CONTRACT" });
+    },
+  );
+
   it("refuses a read that carries an Idempotency-Key", async () => {
     const ctx = setup();
     expect((await ctx.read({ "Idempotency-Key": key })).status).toBe(400);
