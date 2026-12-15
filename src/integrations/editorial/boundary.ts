@@ -8,6 +8,9 @@ import {
   discoveryQueryBodyBytes,
   discoveryQueryFields,
   discoveryQueryMaxBodyBytes,
+  discoveryRunRequestAction,
+  discoveryRunRequestOutcomes,
+  discoveryRunRequestRefusals,
   invalidDefinitionField,
   isDiscoveryText,
   isDiscoverySchedule,
@@ -16,6 +19,8 @@ import {
   type DiscoveryQueryField,
   type DiscoveryQueryReceipt,
   type DiscoveryQueryState,
+  type DiscoveryRunRequestOutcome,
+  type DiscoveryRunRequestReceipt,
 } from "@/domain/discoveryQueries";
 import {
   isApprovedStagingDeployment,
@@ -1442,6 +1447,132 @@ export async function handleEditorialDiscoveryQuery(
           expectedVersion,
           command === "schedule" ? (engineBody.scheduleExpression as string | null) : undefined,
         ),
+        200,
+        requestId,
+      );
+    });
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Discovery run requests (Engine #419 phase B, `d3f4f03`): an admin asks for one run of a query. The Engine only
+// records the request; the operator's Job (action `requested`) serves it with the atomic quota reservation. No
+// search, execution or reservation happens here. Admin only. Its own switch on top of the query-commands one, pinned
+// to the reviewed Engine commit; the Engine needs EDITORIAL_DISCOVERY_QUERY_RUN_REQUESTS_ENABLED=true as well.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Engine `d3f4f03` (#422, engine #419): `POST /api/editorial/v1/discovery/queries/{id}/run-request`. */
+export const editorialDiscoveryRunRequestsReviewedSha = "d3f4f0382752eac76027db3a497ad2c174d844db";
+
+/** Query commands open, plus its own switch and the reviewed Engine commit. */
+export function editorialDiscoveryRunRequestsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (
+    editorialDiscoveryQueriesEnabled(env) &&
+    env.EDITORIAL_DISCOVERY_RUN_REQUESTS_ENABLED === "enabled" &&
+    env.EDITORIAL_ENGINE_DISCOVERY_RUN_REQUESTS_REVIEWED_SHA === editorialDiscoveryRunRequestsReviewedSha
+  );
+}
+function editorialDiscoveryRunRequestsConfig(env: NodeJS.ProcessEnv): EditorialConfig {
+  const config = editorialConfig(env);
+  if (!editorialDiscoveryRunRequestsEnabled(env)) fail("NOT_CONFIGURED");
+  return config;
+}
+
+/** Exactly `{"expectedConfigurationVersion": n}`, as the Engine's controller. */
+export function validateDiscoveryRunRequestInput(value: unknown): number {
+  if (!isRecord(value)) fail("INVALID_REQUEST");
+  exactKeys(value, [versionKey]);
+  const version = value[versionKey];
+  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) fail("INVALID_REQUEST");
+  return version;
+}
+
+/**
+ * The receipt of THIS request: same key, action and query, the version sent unchanged (a run request changes no
+ * configuration), no changed field, and a queued key that is this command (QUEUED) or another pending one.
+ */
+export function normalizeDiscoveryRunRequestReceipt(
+  raw: unknown,
+  queryId: string,
+  key: string,
+  expectedVersion: number,
+): DiscoveryRunRequestReceipt {
+  if (
+    !isRecord(raw) ||
+    raw.commandKey !== key ||
+    raw.action !== discoveryRunRequestAction ||
+    raw.queryId !== queryId ||
+    raw.previousConfigurationVersion !== expectedVersion ||
+    raw.configurationVersion !== expectedVersion ||
+    raw.enabled !== true ||
+    typeof raw.scheduled !== "boolean" ||
+    !Array.isArray(raw.changedFields) ||
+    raw.changedFields.length !== 0 ||
+    !discoveryRunRequestOutcomes.includes(raw.outcome as DiscoveryRunRequestOutcome) ||
+    !isUuid(raw.queuedCommandKey) ||
+    (raw.outcome === "QUEUED") !== (raw.queuedCommandKey === key) ||
+    !str(raw.recordedAt) ||
+    !Number.isFinite(Date.parse(raw.recordedAt))
+  )
+    fail("INCOMPATIBLE_CONTRACT");
+  return {
+    commandKey: key,
+    action: discoveryRunRequestAction,
+    queryId,
+    configurationVersion: expectedVersion,
+    outcome: raw.outcome as DiscoveryRunRequestOutcome,
+    queuedCommandKey: raw.queuedCommandKey as string,
+    recordedAt: raw.recordedAt as string,
+  };
+}
+
+/** Same chain as the query commands. A refusal (409 with its fixed code) is relayed by code only. */
+export async function handleEditorialDiscoveryRunRequest(
+  request: Request,
+  queryId: string,
+  deps: Dependencies = defaults,
+): Promise<Response> {
+  const requestId = randomUUID();
+  try {
+    const config = editorialDiscoveryRunRequestsConfig(deps.env);
+    if (!isUuid(queryId)) fail("INVALID_REQUEST");
+    validateRequest(request, "POST", deps.env);
+    const key = request.headers.get("idempotency-key");
+    if (!isUuid(key)) fail("INVALID_REQUEST");
+    if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type") ?? ""))
+      fail("INVALID_REQUEST");
+    const expectedVersion = validateDiscoveryRunRequestInput(JSON.parse(await bounded(request, 1024)));
+    const current = await authorizeTwice(deps, (access) => {
+      if (access.role !== "admin") fail("FORBIDDEN");
+    });
+    if (editorialDiscoveryRunRequestsConfig(deps.env).origin !== config.origin) fail("NOT_CONFIGURED");
+    const trace = { requestId, op: "discovery_query.run_request", commandKey: key, target: queryId };
+    await warmEngine(deps, config, current, trace);
+    const call: EngineCall = {
+      method: "POST",
+      path: "/api/editorial/v1/discovery/queries/" + queryId + "/run-request",
+      headers: { "Idempotency-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ [versionKey]: expectedVersion }),
+      timeoutMs: upstreamTimeoutMs("command"),
+      maxBytes: 4096,
+      trace,
+    };
+    const upstream = await callEngine(deps, config, current, call);
+    return settle(call, upstream, () => {
+      // The Engine answers 404 NOT_CONFIGURED while its own run-requests opt-in is off.
+      if (upstream.status === 404 && isRecord(upstream.result) && upstream.result.code === "NOT_CONFIGURED")
+        fail("NOT_CONFIGURED");
+      if (
+        upstream.status === 409 &&
+        isRecord(upstream.result) &&
+        discoveryRunRequestRefusals.includes(upstream.result.code as (typeof discoveryRunRequestRefusals)[number])
+      )
+        return respond({ code: upstream.result.code }, 409, requestId);
+      if (!upstream.ok) return engineFailure(upstream, requestId);
+      return respond(
+        normalizeDiscoveryRunRequestReceipt(upstream.result, queryId, key, expectedVersion),
         200,
         requestId,
       );

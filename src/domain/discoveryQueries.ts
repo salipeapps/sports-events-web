@@ -17,6 +17,32 @@ export const discoveryQueryActions: Record<DiscoveryQueryCommand, string> = {
   schedule: "DISCOVERY_QUERY_SCHEDULE",
 };
 
+/**
+ * Run request (engine #419 phase B): records that an admin wants the query run once. The Web never runs it: the
+ * operator's Discovery Job (action `requested`) serves one pending request per invocation, with the usual quota.
+ */
+export const discoveryRunRequestAction = "DISCOVERY_QUERY_RUN";
+export const discoveryRunRequestOutcomes = ["QUEUED", "ALREADY_QUEUED"] as const;
+export type DiscoveryRunRequestOutcome = (typeof discoveryRunRequestOutcomes)[number];
+/** 409 codes of a request the Engine refuses without a receipt (paused query, provider off, running, no quota). */
+export const discoveryRunRequestRefusals = [
+  "QUERY_DISABLED",
+  "PROVIDER_DISABLED",
+  "EXECUTION_IN_PROGRESS",
+  "QUOTA_EXHAUSTED",
+] as const;
+
+export interface DiscoveryRunRequestReceipt {
+  commandKey: string;
+  action: typeof discoveryRunRequestAction;
+  queryId: string;
+  configurationVersion: number;
+  outcome: DiscoveryRunRequestOutcome;
+  /** QUEUED: this command's own key. ALREADY_QUEUED: the key of the request still pending for the query. */
+  queuedCommandKey: string;
+  recordedAt: string;
+}
+
 /** Names the Engine may list in `changedFields`; the receipt never carries their values. */
 export const discoveryQueryFields = [
   "providerKey",
