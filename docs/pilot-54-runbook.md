@@ -191,14 +191,22 @@ sensible.
 - **G2 · Web + Engine:** Admin no distingue una publicación vigente de una con verificación caducada o ya celebrada
   (2 «Publicadas» frente a 0 visibles). Hace falta `verifiedUntil` en la lectura B1.
 - **G3 · Operación:** Scheduler de captación de fuentes conocidas y validación de derechos (decisión §6.1).
+- **G4 · Engine:** `APPROVE` exige inscripción con evidencia (`registration().orElseThrow()`). Una actividad abierta
+  sin inscripción (Esports al Barri, run clubs gratuitos) no puede publicarse. Propuesta: modo «acceso libre» con su
+  propia evidencia.
+- **G5 · Engine + Web + BD:** `Registration.safePublicUrl` rechaza cualquier URL con 7 o más dígitos. `requirePublishable`
+  la aplica también a la **URL canónica** del candidato, que ningún comando editorial cambia. Toda lección de Momoyoga
+  (`/lesson/<id numérico>/…`) es, por tanto, impublicable. Propuesta: distinguir identificadores de ruta de teléfonos
+  o tokens con una lista de patrones por host revisada, sin relajar la regla general.
 
 ## 8. Registro de ejecuciones
 
-| Fecha      | Paso                                          | Resultado                                                                                                                           | Evidencia                 |
-| ---------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| 16/12/2026 | §5.0 preflight                                | PASS; Job en `54dbd05` (no `66e8f508`): sin cambios de captación entre ambas                                                        | #54, comentario del 16/12 |
-| 16/12/2026 | §5.1 GO A, REQUERY sobre Patraix `7a62ff7c-…` | `QUEUED`, `jobState=ACTIVE`                                                                                                         | `commandKey` `3be36f07-…` |
-| 16/12/2026 | §5.1 GO B, captación FDM `lftgs`              | `SUCCEEDED`, 16 capturados, 7 creados, 0 fallidos, 0 publicaciones                                                                  | ejecución `722a61cb-…`    |
-| 16/12/2026 | Mantenimiento                                 | REQUERY atendida: observación 04/12 10:40Z → 16/12 07:44Z                                                                           | inspector Admin           |
-| 16/12/2026 | §5.2 GO C, captación Momoyoga `q4xvx`         | `SUCCEEDED`, 1 capturada, 1 creada (Vinyasa 16/12 18:30, sin organizador), 0 publicaciones. El adaptador solo ve la próxima clase   | ejecución `900fb484-…`    |
-| 16/12/2026 | §5.3 GO D, captación VCR `kr2vt`              | `SUCCEEDED`, 3 capturados, 2 creados, 0 publicaciones. Los 3 duplican eventos FDM; el 10K difiere en la hora (09:30 frente a 08:15) | ejecución `dfac0c09-…`    |
+| Fecha      | Paso                                          | Resultado                                                                                                                                                                                                                                   | Evidencia                 |
+| ---------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 16/12/2026 | §5.0 preflight                                | PASS; Job en `54dbd05` (no `66e8f508`): sin cambios de captación entre ambas                                                                                                                                                                | #54, comentario del 16/12 |
+| 16/12/2026 | §5.1 GO A, REQUERY sobre Patraix `7a62ff7c-…` | `QUEUED`, `jobState=ACTIVE`                                                                                                                                                                                                                 | `commandKey` `3be36f07-…` |
+| 16/12/2026 | §5.1 GO B, captación FDM `lftgs`              | `SUCCEEDED`, 16 capturados, 7 creados, 0 fallidos, 0 publicaciones                                                                                                                                                                          | ejecución `722a61cb-…`    |
+| 16/12/2026 | Mantenimiento                                 | REQUERY atendida: observación 04/12 10:40Z → 16/12 07:44Z                                                                                                                                                                                   | inspector Admin           |
+| 16/12/2026 | §5.2 GO C, captación Momoyoga `q4xvx`         | `SUCCEEDED`, 1 capturada, 1 creada (Vinyasa 16/12 18:30, sin organizador), 0 publicaciones. El adaptador solo ve la próxima clase                                                                                                           | ejecución `900fb484-…`    |
+| 16/12/2026 | §5.3 GO D, captación VCR `kr2vt`              | `SUCCEEDED`, 3 capturados, 2 creados, 0 publicaciones. Los 3 duplican eventos FDM; el 10K difiere en la hora (09:30 frente a 08:15)                                                                                                         | ejecución `dfac0c09-…`    |
+| 16/12/2026 | GO E, Vinyasa Yoga `02753645-…`               | CORRECT organizador (`bf0516a8-…`), CORRECT inscripción con la agenda `flowwithgiulia/schedule`, VERIFY ubicación: v4 `in_review`. `APPROVE` rechazado (`CONFLICT`): URL canónica de la lección incumple `safePublicUrl` (G5). Nada público | inspector Admin           |
