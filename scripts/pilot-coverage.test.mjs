@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseArgs, run, STAGING_URL, summarize, THRESHOLD, validateTarget, verdict } from "./pilot-coverage.mjs";
+import {
+  isSafePublicUrl,
+  parseArgs,
+  run,
+  STAGING_URL,
+  summarize,
+  THRESHOLD,
+  validateTarget,
+  verdict,
+} from "./pilot-coverage.mjs";
 
 const now = new Date("2026-12-16T09:00:00.000Z");
 const env = { PILOT_COVERAGE_SUPABASE_URL: STAGING_URL, PILOT_COVERAGE_PUBLISHABLE_KEY: "sb_publishable_fixturetest" };
@@ -12,8 +21,17 @@ function item(n, overrides = {}) {
     status: "upcoming",
     lastVerifiedAt: "2026-12-16T08:00:00.000Z",
     verifiedUntil: "2026-12-17T08:00:00.000Z",
+    endInstant: null,
+    updatedAt: "2026-12-16T08:00:00.000Z",
     organizerName: `Org ${n % 5}`,
     category: ["running", "yoga", "hiking"][n % 3],
+    contractVersion: 2,
+    timeZone: "Europe/Madrid",
+    title: `Actividad ${n}`,
+    registration: { method: "WEB", destination: "https://example.org/inscripcion", action: "OPEN_HTTPS" },
+    sourceUrl: "https://example.org/convocatoria",
+    locations: [],
+    prices: [],
     ...overrides,
   };
 }
@@ -121,4 +139,51 @@ test("live run paginates, keeps the key out of the report and fails closed on ou
     }),
     /INCOMPATIBLE_CONTRACT/,
   );
+});
+
+test("items the Web decoder would reject fail closed instead of counting as coverage", () => {
+  // 20 items across 4 organizers would meet the threshold, but a null category makes the Web catalog unavailable.
+  const items = Array.from({ length: 20 }, (_, i) => item(i + 1, { organizerName: `Org ${i % 4}` }));
+  assert.equal(verdict(summarize(items, now, 14)).result, "MET");
+  for (const broken of [
+    { category: null },
+    { category: "padel" },
+    { contractVersion: 1 },
+    { timeZone: "UTC" },
+    { title: " " },
+    { registration: null },
+    { registration: { method: "WEB", destination: "https://example.org/x", action: "CALL" } },
+    { registration: { method: "PHONE", destination: "961234567", action: "CALL" } },
+    { sourceUrl: "https://example.org/lesson/30172006/clase" },
+    { endInstant: "2026-12-16T09:00:00.000Z" },
+    { verifiedUntil: "2026-12-16T07:00:00.000Z" },
+    { locations: null },
+  ]) {
+    const page = [...items.slice(1), item(1, broken)];
+    assert.throws(() => summarize(page, now, 14), /INCOMPATIBLE_ITEM/, JSON.stringify(broken));
+  }
+  // An incompatible item fails the probe even when it would be outside the window or expired.
+  assert.throws(
+    () =>
+      summarize(
+        [
+          item(1, {
+            status: "upcoming",
+            category: null,
+            verifiedUntil: "2026-12-17T00:00:00.000Z",
+            startInstant: "2027-03-01T00:00:00.000Z",
+          }),
+        ],
+        now,
+        14,
+      ),
+    /INCOMPATIBLE_ITEM/,
+  );
+});
+
+test("public URL guard mirrors the Web and Engine grammar", () => {
+  assert.equal(isSafePublicUrl("https://www.momoyoga.com/flowwithgiulia/schedule"), true);
+  assert.equal(isSafePublicUrl("https://www.momoyoga.com/flowwithgiulia/lesson/30172006/clase"), false);
+  assert.equal(isSafePublicUrl("http://example.org/a"), false);
+  assert.equal(isSafePublicUrl("https://127.0.0.1/a"), false);
 });
