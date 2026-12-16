@@ -25,7 +25,7 @@ it("keeps a failed read distinct from a missing contract and never forwards upst
 it.each(["NEXT_REDIRECT", "NEXT_HTTP_ERROR_FALLBACK;404"])("preserves %s control flow", async (message) => {
   const error = new Error(message);
   await expect(
-    loadAdminView("candidate", async () => {
+    loadAdminView("run", async () => {
       throw error;
     }),
   ).rejects.toBe(error);

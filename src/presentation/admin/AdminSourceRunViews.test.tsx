@@ -118,7 +118,7 @@ describe("Admin source and run observability", () => {
     const linked = await repository.listRunCandidates(run.id);
     const html = renderToStaticMarkup(<AdminRunDetail run={run} sources={sources} candidates={linked} />);
     expect(html).toContain("Candidatos originados por esta ejecución");
-    expect(html).toContain("/admin/candidates/");
+    expect(html).toContain("/admin/candidates/candidate-");
     expect(html).toContain("/admin/sources/S001");
 
     const failedRun = runs.find((item) => item.id === "fixture-run-8419");

@@ -33,11 +33,6 @@ const routes = [
   { name: "dashboard", render: () => Dashboard(), adminOnly: false },
   { name: "activities", render: () => Activities({ searchParams: query }), adminOnly: false },
   { name: "candidates", render: () => Candidates({ searchParams: query }), adminOnly: false },
-  {
-    name: "candidate",
-    render: () => Candidate({ params: Promise.resolve({ candidateId: "E019" }), searchParams: Promise.resolve({}) }),
-    adminOnly: false,
-  },
   { name: "sources", render: () => Sources({ searchParams: query }), adminOnly: true },
   { name: "source", render: () => Source({ params: Promise.resolve({ sourceId: "S001" }) }), adminOnly: true },
   { name: "runs", render: () => Runs({ searchParams: query }), adminOnly: true },
@@ -62,6 +57,38 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+function openCandidate(candidateId: string) {
+  return Candidate({ params: Promise.resolve({ candidateId }), searchParams: Promise.resolve({}) });
+}
+
+describe.each(["admin", "reviewer"] as const)("saved candidate links for %s", (role) => {
+  beforeEach(() => getAccess.mockResolvedValue(member(role)));
+
+  it.each(["ca73b0ff-8001-4000-8000-111111111111", "CA73B0FF-8001-4000-8000-111111111111"])(
+    "redirects %s to the editorial inspector without reading the repository",
+    async (candidateId) => {
+      await expect(openCandidate(candidateId)).rejects.toThrow(
+        "REDIRECT:/admin/editorial/ca73b0ff-8001-4000-8000-111111111111",
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["E019", "candidate-valid-E019", "ca73b0ff-8001-4000-111111111111"])(
+    "answers not found for %s instead of unavailable data or a fixture",
+    async (candidateId) => {
+      await expect(openCandidate(candidateId)).rejects.toThrow("NOT_FOUND");
+    },
+  );
+});
+
+it("asks for a session before redirecting a saved candidate link", async () => {
+  getAccess.mockResolvedValue({ status: "unauthenticated", reason: "missing_session" });
+  await expect(openCandidate("ca73b0ff-8001-4000-8000-111111111111")).rejects.toThrow(
+    "REDIRECT:/admin-access?reason=missing_session",
+  );
 });
 
 describe.each(["admin", "reviewer"] as const)("remote Admin pages for %s", (role) => {

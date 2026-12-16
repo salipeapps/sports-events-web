@@ -26,7 +26,6 @@ const adminRoutes = [
   "/admin",
   "/admin/activities",
   "/admin/candidates?page=99&search=fixture",
-  "/admin/candidates/candidate-valid-E019",
   "/admin/sources",
   "/admin/sources/S001",
   "/admin/runs",
@@ -126,7 +125,7 @@ test("reviewer sees unavailable editorial models and loses every module after me
 }) => {
   await login(page, "reviewer");
   await expect(page).toHaveURL(/\/admin$/);
-  for (const route of adminRoutes.slice(0, 4)) {
+  for (const route of adminRoutes.slice(0, 3)) {
     await page.goto(route);
     await expectUnavailableInventory(page);
   }
@@ -137,6 +136,18 @@ test("reviewer sees unavailable editorial models and loses every module after me
     await expect(page).toHaveURL(/reason=unauthorized/);
     await expect(page.locator(".admin-shell")).toHaveCount(0);
   }
+});
+test("a saved candidate link opens the editorial inspector of the same UUID", async ({ page }) => {
+  const id = "ca73b0ff-8001-4000-8000-111111111111";
+  await login(page, "reviewer");
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto(`/admin/candidates/${id}`);
+  await expect(page).toHaveURL(`/admin/editorial/${id}`);
+  await expect(page.getByRole("alert").filter({ hasText: "todavía no está habilitado" })).toBeVisible();
+  await expect(page.locator(".admin-content")).not.toContainText("NOT_AVAILABLE");
+  await page.goto("/admin/candidates/candidate-valid-E019");
+  // The admin loading boundary streams, so the 404 is in the page rather than in the status code.
+  await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
 });
 for (const subject of ["outsider", "inactive", "expired"])
   test(`${subject} cannot enter Admin despite forged user metadata`, async ({ page }) => {
