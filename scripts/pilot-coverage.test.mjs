@@ -181,9 +181,13 @@ test("items the Web decoder would reject fail closed instead of counting as cove
   );
 });
 
-test("public URL guard mirrors the Web and Engine grammar", () => {
+test("the public URL guard uses the Web registration validator", () => {
   assert.equal(isSafePublicUrl("https://www.momoyoga.com/flowwithgiulia/schedule"), true);
-  assert.equal(isSafePublicUrl("https://www.momoyoga.com/flowwithgiulia/lesson/30172006/clase"), false);
+  assert.equal(
+    isSafePublicUrl("https://www.momoyoga.com/flowwithgiulia/lesson/30172006/Vinyasa-Yoga-The-Yoga-Box-studio"),
+    true,
+  );
+  assert.equal(isSafePublicUrl("https://www.momoyoga.com/flowwithgiulia/calendar/export/lesson/30172006"), false);
   assert.equal(isSafePublicUrl("http://example.org/a"), false);
   assert.equal(isSafePublicUrl("https://127.0.0.1/a"), false);
 });
