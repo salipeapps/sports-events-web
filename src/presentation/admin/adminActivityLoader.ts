@@ -25,6 +25,7 @@ import {
   statusTone,
   type StatusTone,
 } from "./adminPresentation";
+import { candidateDetailHref } from "./candidateDetailLinks";
 
 export interface ActivityRowViewModel {
   id: string;
@@ -123,6 +124,7 @@ export async function loadActivityCatalog(
   const tabs = scope === "activities" ? activityTabs : candidateTabs;
   const activeTabConfig = activityTabs.find((tab) => tab.id === query.activeTab) ?? activityTabs[0];
   const totalPages = Math.max(1, Math.ceil(page.total / page.pageSize));
+  const returnTo = pageHref(basePath, searchParams, page.page);
   const from = page.total === 0 ? 0 : (page.page - 1) * page.pageSize + 1;
   const to = Math.min(page.page * page.pageSize, page.total);
 
@@ -165,7 +167,7 @@ export async function loadActivityCatalog(
       statusLabel: statusLabels[item.editorialStatus],
       statusTone: statusTone(item.editorialStatus),
       lastChecked: formatCheckedAt(item.lastCheckedAt),
-      ...(item.kind === "candidate" ? { detailHref: `/admin/candidates/${item.id}` } : {}),
+      ...(item.kind === "candidate" ? { detailHref: candidateDetailHref(item.id, returnTo) } : {}),
       reasonCodes: item.reasonCodes,
     })),
     total: page.total,

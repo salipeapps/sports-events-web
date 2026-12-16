@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import type { DashboardSummary, EditorialStatus, FieldValue } from "@/domain/admin";
 import { categoryLabels, statusLabels } from "./adminPresentation";
+import { candidateDetailHref } from "./candidateDetailLinks";
 
 function numberValue(field: FieldValue<number>): string {
   return field.state === "known" ? new Intl.NumberFormat("es-ES").format(field.value) : "—";
@@ -183,7 +184,8 @@ export function AdminDashboard({ summary }: { summary: DashboardSummary }) {
           {summary.urgentItems.length > 0 ? (
             <ul className="admin-urgent-list">
               {summary.urgentItems.slice(0, 6).map((item) => {
-                const href = item.candidateId.state === "known" ? `/admin/candidates/${item.candidateId.value}` : null;
+                const href =
+                  item.candidateId.state === "known" ? candidateDetailHref(item.candidateId.value, "/admin") : null;
                 const content = (
                   <>
                     <span>

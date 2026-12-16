@@ -18,6 +18,7 @@ import {
   type RunQuery,
   type SourceQuery,
 } from "./sourceRunPresentation";
+import { candidateDetailHref } from "./candidateDetailLinks";
 
 function StatusBadge({ label, tone }: { label: string; tone: string }) {
   return <span className={`admin-status-badge admin-status-${tone}`}>{label}</span>;
@@ -530,7 +531,12 @@ export function AdminRunDetail({
             <ul className="admin-operation-notes">
               {candidates.items.map((candidate) => (
                 <li key={candidate.id}>
-                  <Link href={`/admin/candidates/${encodeURIComponent(candidate.id)}`}>
+                  <Link
+                    href={candidateDetailHref(
+                      candidate.id,
+                      `/admin/runs/${encodeURIComponent(run.id)}${candidates.page > 1 ? `?page=${candidates.page}` : ""}`,
+                    )}
+                  >
                     {displayField(candidate.title)}
                   </Link>
                   {" · "}

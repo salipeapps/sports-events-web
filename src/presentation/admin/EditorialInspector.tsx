@@ -82,11 +82,14 @@ export function EditorialInspector({
   candidateId,
   role,
   maintenanceEnabled = false,
+  returnLink = null,
 }: {
   candidateId: string;
   role: AdminRole;
   /** Server-side gate for requery/reprocess (Engine #383); the BFF checks it again on every request. */
   maintenanceEnabled?: boolean;
+  /** Admin list the candidate was opened from, already validated by the page. */
+  returnLink?: { href: string; label: string } | null;
 }) {
   const [candidate, setCandidate] = useState<EditorialInspection | null>(null);
   const [error, setError] = useState("");
@@ -113,13 +116,15 @@ export function EditorialInspector({
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
+      // A dropped connection or a non-JSON gateway page must not surface as a raw browser error.
       const response = await fetch("/api/internal/editorial/candidates/" + candidateId, {
         cache: "no-store",
         signal,
         credentials: "same-origin",
-      });
-      const data = (await response.json()) as Record<string, unknown>;
-      if (!response.ok) throw new Error(readErrors[String(data.code)] ?? "No se ha podido inspeccionar el candidato.");
+      }).catch(() => null);
+      const data = (await response?.json().catch(() => null)) as Record<string, unknown> | null | undefined;
+      if (!response?.ok || !data)
+        throw new Error(readErrors[String(data?.code)] ?? "No se ha podido inspeccionar el candidato.");
       return data as unknown as EditorialInspection;
     },
     [candidateId],
@@ -330,6 +335,12 @@ export function EditorialInspector({
     <section className="admin-page admin-workbench">
       <h1>Inspección editorial B1</h1>
       <p>
+        {returnLink && (
+          <>
+            <Link href={returnLink.href}>{returnLink.label}</Link>
+            {" · "}
+          </>
+        )}
         <Link href="/admin/editorial">Buscar otro candidato</Link>
       </p>
       <p>Las decisiones se ejecutan exclusivamente por el servidor Java. No se muestran datos de prueba como reales.</p>

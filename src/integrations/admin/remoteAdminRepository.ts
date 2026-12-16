@@ -23,9 +23,9 @@ async function writeUnavailable(): Promise<never> {
 }
 
 /**
- * B1/B2 list, dashboard, organizer, source and run reads go to the Engine RPCs. The rich candidate file
- * (`getCandidate`, linked publication) and every command stay unavailable here: they have no `AdminCandidate`
- * projection yet, and requery/reprocess also need the Engine maintenance opt-in.
+ * B1/B2 list, dashboard, organizer, source and run reads go to the Engine RPCs. There is no `AdminCandidate`
+ * projection, so `getCandidate`, the linked publication and every command stay unavailable here: a live
+ * candidate is inspected and maintained in `/admin/editorial/[id]` through the editorial BFF.
  */
 export function createRemoteAdminRepository(reader: SupabaseAdminReadRepository): AdminRepository {
   return {

@@ -57,6 +57,14 @@ test("a full candidate UUID opens the inspector from the entry page", async ({ p
   expect(reads.readCount()).toBeGreaterThan(0);
 });
 
+test("the inspector returns to the admin list it was opened from", async ({ page }) => {
+  await mockInspection(page);
+  await page.goto(`/admin/editorial/${candidateId}?from=${encodeURIComponent("/admin/candidates?tab=review")}`);
+  await page.getByRole("link", { name: "Volver a Candidatos" }).click();
+
+  await expect(page).toHaveURL("/admin/candidates?tab=review");
+});
+
 test("an incomplete UUID is rejected before loading candidate data", async ({ page }) => {
   const reads = await mockInspection(page);
   await page.goto("/admin/editorial/ca73b0ff-8001-4000-111111111111");

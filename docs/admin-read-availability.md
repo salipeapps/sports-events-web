@@ -24,7 +24,7 @@ Do not relabel them or derive editorial totals/coverage from a bounded B3 page.
 | `/admin`                                | `getDashboardSummary`                                                           | `NOT_AVAILABLE`: no approved metrics, queue, blockers or coverage projection    |
 | `/admin/activities`                     | `listActivities`, summary, sources, organizers                                  | `NOT_AVAILABLE`: no B1 catalog read contract                                    |
 | `/admin/candidates`                     | `listCandidates`, summary, sources, organizers                                  | `NOT_AVAILABLE`: no B1 editorial queue contract                                 |
-| `/admin/candidates/[id]`                | `getCandidate`, `getLinkedPublishedOccurrence`, `listOrganizers`, `listSources` | `NOT_AVAILABLE`, not 404 or a fixture record                                    |
+| `/admin/candidates/[id]` (until #112)   | `getCandidate`, `getLinkedPublishedOccurrence`, `listOrganizers`, `listSources` | `NOT_AVAILABLE`, not 404 or a fixture record                                    |
 | `/admin/sources`, `/admin/sources/[id]` | `listSources`, `listRuns`                                                       | `NOT_AVAILABLE`: B2 source configuration is not a B3 candidate source reference |
 | `/admin/runs`, `/admin/runs/[id]`       | `listRuns`, `listSources`, `listRunCandidates`                                  | `NOT_AVAILABLE`: capture/validation runs are not B3 search executions           |
 | Organizer lookups                       | `listOrganizers`, `getOrganizer`                                                | `NOT_AVAILABLE`: no approved organizer projection                               |
@@ -54,7 +54,19 @@ applied in STAGING. `src/integrations/admin/supabaseAdminRead.ts` implements the
 | `listOrganizers`, `getOrganizer`                             | `admin_organizers_v1`, `admin_organizer_v1` | First 100 organizers                                                                                                                                               |
 | `listSources`, `getSource`                                   | `admin_sources_v1`, `admin_source_v1`       | Admin only; first 100. Activity screens drop the source filter for reviewers instead of failing                                                                    |
 | `listRuns`, `getRun`                                         | `admin_runs_v1`, `admin_run_v1`             | Admin only; 100 most recent, optionally per source                                                                                                                 |
-| `getCandidate`, `getLinkedPublishedOccurrence`, all commands | —                                           | Still `NOT_AVAILABLE` / `WRITE_UNAVAILABLE`: no `AdminCandidate` projection yet; requery/reprocess also need the Engine maintenance opt-in                         |
+| `getCandidate`, `getLinkedPublishedOccurrence`, all commands | —                                           | Still `NOT_AVAILABLE` / `WRITE_UNAVAILABLE`: no `AdminCandidate` projection. No live screen calls them; see “Candidate detail” below                               |
+
+### Candidate detail (Web #112)
+
+The id returned by `admin_candidates_v1` is the editorial candidate UUID, so the only live candidate detail is
+`/admin/editorial/[id]`, served by the editorial BFF (`GET /api/editorial/v1/candidates/{id}` in the Engine) with
+its commands and the [maintenance panel](editorial-b1-integration.md) under their existing gates. Candidates,
+Activities, run and dashboard links point there, with a validated internal `from` to go back to the list.
+
+`/admin/candidates/[id]` redirects a UUID to the inspector (after the session check) and answers 404 to anything
+else. Its review screen only serves the non-UUID fixtures of the local demo. Unknown ids, denied access,
+missing configuration and temporary failures are reported by the inspector as different messages. B3 Discovery
+candidate sources are a different resource and keep their own screen.
 
 Vocabulary decisions (the Engine contract leaves them to Web): Engine `accepted` and `suspended` get their
 own Web statuses (“Aprobada”, “Suspendida”); `superseded` → `archived`; source `untrusted` → `proposed` and a new
