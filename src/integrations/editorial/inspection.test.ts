@@ -50,3 +50,17 @@ it("reads a candidate whose registration evidence is a distance permalink the En
   const raw = { ...inspectionFixture, data: { ...inspectionFixture.data, registration } };
   expect(normalizeInspection(raw, id).data.registration).toEqual(registration);
 });
+
+it("keeps a reviewed Momoyoga lesson as source, booking destination and evidence in the inspector", () => {
+  const lesson = "https://www.momoyoga.com/flowwithgiulia/lesson/30172006/Vinyasa-Yoga-The-Yoga-Box-studio";
+  const registration = { method: "WEB", destination: lesson, evidenceUrl: lesson, organizerPublished: true };
+  const raw = {
+    ...inspectionFixture,
+    source: { ...inspectionFixture.source, url: lesson },
+    data: { ...inspectionFixture.data, registrationUri: lesson, registration },
+  };
+  const inspection = normalizeInspection(raw, id);
+  expect(inspection.source.url).toBe(lesson);
+  expect(inspection.data.registration).toEqual(registration);
+  expect(inspection.correctionBase?.registrationUri).toBe(lesson);
+});

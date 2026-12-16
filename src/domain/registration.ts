@@ -18,15 +18,18 @@ export const registrationActions = {
   EMAIL: "COMPOSE_EMAIL",
 } as const;
 
-/** Same conservative grammar as Engine V021, without navigation inference or network access. */
+// Match the entire raw path of a reviewed public resource. Only its ID is masked for the digit check.
+const momoyogaLesson =
+  /^((https:\/\/(?:www[.])?momoyoga[.]com\/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\/lesson\/)[1-9][0-9]{0,11})\/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\/?(?![\s\S])/;
+
+/** Same conservative grammar as Engine Registration.safePublicUrl. */
 export function isSafeRegistrationUrl(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     value.length > 500 ||
-    !/^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(\/[a-zA-Z0-9/_.~-]*)?$/.test(
+    !/^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(\/[a-zA-Z0-9/_.~-]*)?(?![\s\S])/.test(
       value,
     ) ||
-    /([0-9][ .()/_~-]*){7}/.test(value) ||
     /token|secret|password|api[_-]?key|[.]local(\/|$)|[.]internal(\/|$)/i.test(value)
   )
     return false;
@@ -34,10 +37,15 @@ export function isSafeRegistrationUrl(value: unknown): value is string {
   // Match Engine Registration.safePublicUrl and STAGING catalog_read.safe_url.
   // A complete five-word lowercase slug is descriptive rather than opaque.
   const readableSlug = /^[a-z]{3,24}(-[a-z]{3,24}){4,12}$/;
+  const lesson = momoyogaLesson.exec(value);
+  const digitScan = lesson ? lesson[2] + "x/" + lesson[3] : value;
+  if (/([0-9][ .()/_~-]*){7}/.test(digitScan)) return false;
+  // Only the final slug of a reviewed lesson may use capitalized descriptive words.
+  const opaqueScan = lesson && readableSlug.test(lesson[3].toLowerCase()) ? lesson[1] : value;
   // A year-suffixed slug may also name race distances (10k, 5k) or years; at least one distance is required (#346).
   const distanceSlug = /^([a-z]{2,24}|[0-9]{1,3}k)(-([a-z]{2,24}|[0-9]{1,3}k|20[2-9][0-9])){3,12}-20[2-9][0-9]$/;
   const distanceToken = /(^|-)[0-9]{1,3}k(-|$)/;
-  return !value
+  return !opaqueScan
     .split("/")
     .some(
       (segment) =>

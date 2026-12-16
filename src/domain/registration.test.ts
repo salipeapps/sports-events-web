@@ -1,5 +1,19 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodePublicRegistration, isRegistrationDestination, isSafeRegistrationUrl } from "./registration";
+
+// Keep identical to Engine src/test/resources/reviewed-resource-urls.tsv.
+const reviewedResourceUrls = readFileSync(new URL("./reviewed-resource-urls.tsv", import.meta.url), "utf8")
+  .trimEnd()
+  .split(/\r?\n/)
+  .map((row) => {
+    const [expected, url] = row.split("\t");
+    return [url, expected === "true"] as const;
+  });
+it.each(reviewedResourceUrls)("enforces the reviewed resource URL contract for %s", (url, accepted) => {
+  expect(isSafeRegistrationUrl(url)).toBe(accepted);
+});
+
 it.each([
   ["WEB", "https://example.org/book", "OPEN_HTTPS"],
   ["WHATSAPP", "+34600111222", "COPY_NUMBER"],

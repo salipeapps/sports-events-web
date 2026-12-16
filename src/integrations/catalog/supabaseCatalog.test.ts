@@ -261,6 +261,14 @@ describe("verified registration v2", () => {
   const instruction = { method: "WHATSAPP", destination: "+34600111222", action: "COPY_NUMBER" };
   const item = () =>
     occurrence({ contractVersion: 2, registration: instruction, sourceUrl: "https://example.org/activity" });
+  it("keeps a reviewed Momoyoga lesson as both the public source and booking link", () => {
+    const lesson = "https://www.momoyoga.com/flowwithgiulia/lesson/30172006/Vinyasa-Yoga-The-Yoga-Box-studio";
+    const registration = { method: "WEB", destination: lesson, action: "OPEN_HTTPS" };
+    const item = occurrence({ contractVersion: 2, registration, sourceUrl: lesson });
+    const publicPage = decodeCatalogPage({ contractVersion: 3, items: [item], nextCursor: null }, query, now, 3);
+    expect(publicPage.items[0]).toMatchObject({ registration, sourceUrl: lesson });
+  });
+
   it("reads only the explicit v2 endpoint without a fallback", async () => {
     const request = vi
       .fn<typeof fetch>()
