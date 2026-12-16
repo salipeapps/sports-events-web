@@ -107,7 +107,7 @@ gcloud run jobs executions list --job=moumeet-capture-staging --project=moumeet-
 gcloud scheduler jobs list --project=moumeet-staging --location=europe-west9
 ```
 
-Esperado: imagen `66e8f508`, sin `args`, ninguna ejecución en curso, ningún Scheduler. Con `MIGRATOR` como en la
+Esperado: etiqueta `commit-sha` `54dbd05…` (o la de un despliegue posterior revisado), sin `args`, ninguna ejecución en curso, ningún Scheduler. Con `MIGRATOR` como en la
 quinta ventana FDM: `scripts/check-h5-fdm-eligibility.sql` con `control` en `f/f/f/0`, y
 `npm run staging:pilot:coverage -- --execute` como línea base.
 
@@ -191,3 +191,12 @@ sensible.
 - **G2 · Web + Engine:** Admin no distingue una publicación vigente de una con verificación caducada o ya celebrada
   (2 «Publicadas» frente a 0 visibles). Hace falta `verifiedUntil` en la lectura B1.
 - **G3 · Operación:** Scheduler de captación de fuentes conocidas y validación de derechos (decisión §6.1).
+
+## 8. Registro de ejecuciones
+
+| Fecha      | Paso                                          | Resultado                                                                    | Evidencia                 |
+| ---------- | --------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------- |
+| 16/12/2026 | §5.0 preflight                                | PASS; Job en `54dbd05` (no `66e8f508`): sin cambios de captación entre ambas | #54, comentario del 16/12 |
+| 16/12/2026 | §5.1 GO A, REQUERY sobre Patraix `7a62ff7c-…` | `QUEUED`, `jobState=ACTIVE`                                                  | `commandKey` `3be36f07-…` |
+| 16/12/2026 | §5.1 GO B, captación FDM `lftgs`              | `SUCCEEDED`, 16 capturados, 7 creados, 0 fallidos, 0 publicaciones           | ejecución `722a61cb-…`    |
+| 16/12/2026 | Mantenimiento                                 | REQUERY atendida: observación 04/12 10:40Z → 16/12 07:44Z                    | inspector Admin           |
