@@ -34,13 +34,17 @@ export function isSafeRegistrationUrl(value: unknown): value is string {
   // Match Engine Registration.safePublicUrl and STAGING catalog_read.safe_url.
   // A complete five-word lowercase slug is descriptive rather than opaque.
   const readableSlug = /^[a-z]{3,24}(-[a-z]{3,24}){4,12}$/;
+  // A year-suffixed slug may also name race distances (10k, 5k) or years; at least one distance is required (#346).
+  const distanceSlug = /^([a-z]{2,24}|[0-9]{1,3}k)(-([a-z]{2,24}|[0-9]{1,3}k|20[2-9][0-9])){3,12}-20[2-9][0-9]$/;
+  const distanceToken = /(^|-)[0-9]{1,3}k(-|$)/;
   return !value
     .split("/")
     .some(
       (segment) =>
         /[A-Za-z0-9_-]{32}/.test(segment) &&
         !/^[a-z]{2,24}(-[a-z]{2,24}){3,12}-20[2-9][0-9]$/.test(segment) &&
-        !readableSlug.test(segment),
+        !readableSlug.test(segment) &&
+        !(distanceSlug.test(segment) && distanceToken.test(segment)),
     );
 }
 export function isRegistrationDestination(method: unknown, value: unknown): method is RegistrationMethod {

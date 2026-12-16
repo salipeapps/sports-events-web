@@ -45,3 +45,23 @@ it.each([
   "https://example.org/book#secret",
   "https://example.org/abcdefghijklmnopqrstuvwxyz0123456789",
 ])("rejects unsafe URLs %s", (url) => expect(isSafeRegistrationUrl(url)).toBe(false));
+
+// Same corpus as Engine RegistrationTest (#346): year-suffixed slugs that name a race distance.
+it.each([
+  "https://www.fdmvalencia.es/eventos/10k-valencia-ibercaja-by-kiprun-2027-5k-valencia-ibercaja-2027/",
+  "https://www.fdmvalencia.es/eventos/media-maraton-21k-valencia-trinidad-alfonso-2026/",
+])("accepts the descriptive distance permalink %s", (url) => expect(isSafeRegistrationUrl(url)).toBe(true));
+
+it.each([
+  "10k-valencia-ibercaja-by-kiprun-2027-5k-valencia-ibercaja",
+  "valencia-ibercaja-a1b2-kiprun-valencia-ibercaja-2027",
+  "1000k-valencia-ibercaja-by-kiprun-valencia-ibercaja-2027",
+  "10K-valencia-ibercaja-by-kiprun-valencia-ibercaja-2027",
+  "10x-valencia-ibercaja-by-kiprun-valencia-ibercaja-2027",
+  "10kvalencia-ibercaja-by-kiprun-valencia-ibercaja-2027",
+  "10k-0123456789abcdef0123456789abcdef-2027",
+  "10k-3f2a9b1c-4d5e-6f70-8192-a3b4c5d6e7f8-2027",
+  "10k-valencia-ibercaja-by-kiprun-2026-2027/abcdefghijklmnopqrstuvwxyz0123456789",
+])("keeps rejecting the opaque segment %s", (slug) =>
+  expect(isSafeRegistrationUrl("https://www.fdmvalencia.es/eventos/" + slug + "/")).toBe(false),
+);
