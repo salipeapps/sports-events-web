@@ -39,3 +39,14 @@ describe("exact CORRECT snapshot", () => {
     },
   );
 });
+
+it("reads a candidate whose registration evidence is a distance permalink the Engine accepts", () => {
+  const registration = {
+    method: "WEB",
+    destination: "https://10kvalencia.com/",
+    evidenceUrl: "https://www.fdmvalencia.es/eventos/10k-valencia-ibercaja-by-kiprun-2027-5k-valencia-ibercaja-2027/",
+    organizerPublished: true,
+  };
+  const raw = { ...inspectionFixture, data: { ...inspectionFixture.data, registration } };
+  expect(normalizeInspection(raw, id).data.registration).toEqual(registration);
+});
