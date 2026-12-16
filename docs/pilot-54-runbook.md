@@ -194,9 +194,10 @@ sensible.
 
 ## 8. Registro de ejecuciones
 
-| Fecha      | Paso                                          | Resultado                                                                    | Evidencia                 |
-| ---------- | --------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------- |
-| 16/12/2026 | §5.0 preflight                                | PASS; Job en `54dbd05` (no `66e8f508`): sin cambios de captación entre ambas | #54, comentario del 16/12 |
-| 16/12/2026 | §5.1 GO A, REQUERY sobre Patraix `7a62ff7c-…` | `QUEUED`, `jobState=ACTIVE`                                                  | `commandKey` `3be36f07-…` |
-| 16/12/2026 | §5.1 GO B, captación FDM `lftgs`              | `SUCCEEDED`, 16 capturados, 7 creados, 0 fallidos, 0 publicaciones           | ejecución `722a61cb-…`    |
-| 16/12/2026 | Mantenimiento                                 | REQUERY atendida: observación 04/12 10:40Z → 16/12 07:44Z                    | inspector Admin           |
+| Fecha      | Paso                                          | Resultado                                                                                                                         | Evidencia                 |
+| ---------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 16/12/2026 | §5.0 preflight                                | PASS; Job en `54dbd05` (no `66e8f508`): sin cambios de captación entre ambas                                                      | #54, comentario del 16/12 |
+| 16/12/2026 | §5.1 GO A, REQUERY sobre Patraix `7a62ff7c-…` | `QUEUED`, `jobState=ACTIVE`                                                                                                       | `commandKey` `3be36f07-…` |
+| 16/12/2026 | §5.1 GO B, captación FDM `lftgs`              | `SUCCEEDED`, 16 capturados, 7 creados, 0 fallidos, 0 publicaciones                                                                | ejecución `722a61cb-…`    |
+| 16/12/2026 | Mantenimiento                                 | REQUERY atendida: observación 04/12 10:40Z → 16/12 07:44Z                                                                         | inspector Admin           |
+| 16/12/2026 | §5.2 GO C, captación Momoyoga `q4xvx`         | `SUCCEEDED`, 1 capturada, 1 creada (Vinyasa 16/12 18:30, sin organizador), 0 publicaciones. El adaptador solo ve la próxima clase | ejecución `900fb484-…`    |
