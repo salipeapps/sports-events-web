@@ -186,15 +186,15 @@ sensible.
 
 ## 7. Carencias detectadas (fuera del alcance de #54)
 
-- **G1 · Engine:** `REQUERY` responde `jobState=ACTIVE` para una fuente activa **sin configuración de captura**. La
+- **G1 · Engine** (salipeapps/sports-events-engine#434)**:** `REQUERY` responde `jobState=ACTIVE` para una fuente activa **sin configuración de captura**. La
   solicitud nunca se atenderá. Propuesta: un estado propio (p. ej. `NOT_CAPTURABLE`) o rechazo, y su reflejo en Web.
-- **G2 · Web + Engine:** Admin no distingue una publicación vigente de una con verificación caducada o ya celebrada
+- **G2 · Web + Engine** (#116)**:** Admin no distingue una publicación vigente de una con verificación caducada o ya celebrada
   (2 «Publicadas» frente a 0 visibles). Hace falta `verifiedUntil` en la lectura B1.
-- **G3 · Operación:** Scheduler de captación de fuentes conocidas y validación de derechos (decisión §6.1).
-- **G4 · Engine:** `APPROVE` exige inscripción con evidencia (`registration().orElseThrow()`). Una actividad abierta
+- **G3 · Operación** (salipeapps/sports-events-engine#435)**:** Scheduler de captación de fuentes conocidas y validación de derechos (decisión §6.1).
+- **G4 · Engine** (salipeapps/sports-events-engine#436)**:** `APPROVE` exige inscripción con evidencia (`registration().orElseThrow()`). Una actividad abierta
   sin inscripción (Esports al Barri, run clubs gratuitos) no puede publicarse. Propuesta: modo «acceso libre» con su
   propia evidencia.
-- **G5 · Engine + Web + BD:** `Registration.safePublicUrl` rechaza cualquier URL con 7 o más dígitos. `requirePublishable`
+- **G5 · Engine + Web + BD** (salipeapps/sports-events-engine#437)**:** `Registration.safePublicUrl` rechaza cualquier URL con 7 o más dígitos. `requirePublishable`
   la aplica también a la **URL canónica** del candidato, que ningún comando editorial cambia. Toda lección de Momoyoga
   (`/lesson/<id numérico>/…`) es, por tanto, impublicable. Propuesta: distinguir identificadores de ruta de teléfonos
   o tokens con una lista de patrones por host revisada, sin relajar la regla general.
