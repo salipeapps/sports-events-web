@@ -79,3 +79,18 @@ it.each([
 ])("keeps rejecting the opaque segment %s", (slug) =>
   expect(isSafeRegistrationUrl("https://www.fdmvalencia.es/eventos/" + slug + "/")).toBe(false),
 );
+
+it("uses NONE and an explicit null only for open access", () => {
+  const registration = { method: "OPEN_ACCESS", destination: null, action: "NONE" };
+  expect(decodePublicRegistration(registration)).toEqual(registration);
+  for (const invalid of [
+    { ...registration, destination: "" },
+    { ...registration, destination: "https://example.org/book" },
+    { ...registration, destination: undefined },
+    { ...registration, action: "OPEN_HTTPS" },
+    { ...registration, evidenceUrl: "https://example.org/activity" },
+    { ...registration, method: "WEB" },
+    { method: "OPEN_ACCESS", action: "NONE" },
+  ])
+    expect(() => decodePublicRegistration(invalid)).toThrow("INCOMPATIBLE_CONTRACT");
+});

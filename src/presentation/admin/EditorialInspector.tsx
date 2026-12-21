@@ -1,6 +1,6 @@
 "use client";
 
-import { isRegistrationDestination, isSafeRegistrationUrl, type RegistrationMethod } from "@/domain/registration";
+import { decodeOrganizerRegistration, type RegistrationMethod } from "@/domain/registration";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { AdminRole } from "@/domain/adminAccess";
@@ -83,6 +83,7 @@ export function EditorialInspector({
   role,
   maintenanceEnabled = false,
   returnLink = null,
+  publicationReadEnabled = false,
 }: {
   candidateId: string;
   role: AdminRole;
@@ -90,6 +91,7 @@ export function EditorialInspector({
   maintenanceEnabled?: boolean;
   /** Admin list the candidate was opened from, already validated by the page. */
   returnLink?: { href: string; label: string } | null;
+  publicationReadEnabled?: boolean;
 }) {
   const [candidate, setCandidate] = useState<EditorialInspection | null>(null);
   const [error, setError] = useState("");
@@ -227,14 +229,27 @@ export function EditorialInspector({
         change = { kind: "ORGANIZER", organizerId };
       } else if (action === "CORRECT_REGISTRATION") {
         if (candidate.registrationSupported) {
-          if (!isRegistrationDestination(registrationMethod, destination) || !isSafeRegistrationUrl(evidenceUrl)) {
-            setError("Revisa el canal, destino y URL de evidencia pública.");
+          try {
+            change = {
+              kind: "REGISTRATION",
+              registration: decodeOrganizerRegistration(
+                {
+                  method: registrationMethod,
+                  destination: registrationMethod === "OPEN_ACCESS" ? null : destination,
+                  evidenceUrl,
+                  organizerPublished,
+                },
+                true,
+              ),
+            };
+          } catch {
+            setError(
+              registrationMethod === "OPEN_ACCESS"
+                ? "Confirma que la convocatoria oficial indica expresamente que no hace falta inscribirse y revisa la URL de evidencia pública."
+                : "Revisa el canal, destino y URL de evidencia pública.",
+            );
             return;
           }
-          change = {
-            kind: "REGISTRATION",
-            registration: { method: registrationMethod, destination, evidenceUrl, organizerPublished },
-          };
         } else {
           if (!registrationUri) return;
           change = { kind: "REGISTRATION_URI", registrationUri };
@@ -365,7 +380,16 @@ export function EditorialInspector({
             <dt>Estado</dt>
             <dd>{candidate.status}</dd>
             <dt>Publicación</dt>
-            <dd>{candidate.publicationStatus ?? "Sin publicar"}</dd>
+            <dd>
+              {candidate.publicationStatus ?? "Sin publicar"}
+              {publicationReadEnabled && candidate.publicationId && (
+                <p>
+                  <Link href={`/admin/editorial/${candidateId}/publication`} prefetch={false}>
+                    Consultar acceso de la publicación enlazada
+                  </Link>
+                </p>
+              )}
+            </dd>
             <dt>Organizador</dt>
             <dd>{candidate.organizerName ?? "Por confirmar"}</dd>
             <dt>Fecha y hora (Europe/Madrid)</dt>
@@ -404,10 +428,20 @@ export function EditorialInspector({
             <dd>
               {candidate.registrationSupported && candidate.data.registration ? (
                 <>
-                  {candidate.data.registration.method} · {candidate.data.registration.destination}
-                  {candidate.data.registration.organizerPublished
-                    ? " · Canal declarado público por el organizador"
-                    : " · Publicación del canal sin confirmar"}
+                  {candidate.data.registration.method === "OPEN_ACCESS" ? (
+                    candidate.data.registration.organizerPublished ? (
+                      "Acceso libre · Sin inscripción"
+                    ) : (
+                      "Acceso libre pendiente de confirmar"
+                    )
+                  ) : (
+                    <>
+                      {candidate.data.registration.method} · {candidate.data.registration.destination}
+                      {candidate.data.registration.organizerPublished
+                        ? " · Canal declarado público por el organizador"
+                        : " · Publicación del canal sin confirmar"}
+                    </>
+                  )}
                 </>
               ) : candidate.data.registrationUri ? (
                 <a href={candidate.data.registrationUri} target="_blank" rel="noopener noreferrer">
@@ -568,37 +602,59 @@ export function EditorialInspector({
                       <option value="WHATSAPP">WhatsApp</option>
                       <option value="PHONE">Teléfono</option>
                       <option value="EMAIL">Correo electrónico</option>
+                      <option value="OPEN_ACCESS">Acceso libre · Sin inscripción</option>
                     </select>
-                    <label htmlFor="editorial-registration-destination">Destino de inscripción publicado</label>
-                    <input
-                      id="editorial-registration-destination"
-                      required
-                      disabled={busy}
-                      value={destination}
-                      onChange={(e) => setDestination(e.target.value)}
-                      type={registrationMethod === "WEB" ? "url" : registrationMethod === "EMAIL" ? "email" : "tel"}
-                      pattern={["WHATSAPP", "PHONE"].includes(registrationMethod) ? "[+][1-9][0-9]{6,14}" : undefined}
-                    />
-                    <small>
-                      WhatsApp y teléfono: formato internacional E.164. No se generarán enlaces de WhatsApp.
-                    </small>
-                    <label htmlFor="editorial-registration-evidence">URL de la evidencia de inscripción</label>
+                    {registrationMethod !== "OPEN_ACCESS" ? (
+                      <>
+                        <label htmlFor="editorial-registration-destination">Destino de inscripción publicado</label>
+                        <input
+                          id="editorial-registration-destination"
+                          required
+                          disabled={busy}
+                          value={destination}
+                          onChange={(e) => setDestination(e.target.value)}
+                          type={registrationMethod === "WEB" ? "url" : registrationMethod === "EMAIL" ? "email" : "tel"}
+                          pattern={
+                            ["WHATSAPP", "PHONE"].includes(registrationMethod) ? "[+][1-9][0-9]{6,14}" : undefined
+                          }
+                        />
+                        <small>
+                          WhatsApp y teléfono: formato internacional E.164. No se generarán enlaces de WhatsApp.
+                        </small>
+                      </>
+                    ) : (
+                      <p>
+                        No hay destino de inscripción. Se eliminará el enlace de inscripción anterior; el precio no
+                        cambia.
+                      </p>
+                    )}
+                    <label htmlFor="editorial-registration-evidence">
+                      {registrationMethod === "OPEN_ACCESS"
+                        ? "URL de la convocatoria oficial de acceso libre"
+                        : "URL de la evidencia de inscripción"}
+                    </label>
                     <input
                       id="editorial-registration-evidence"
                       type="url"
                       required
                       disabled={busy}
                       value={evidenceUrl}
-                      onChange={(e) => setEvidenceUrl(e.target.value)}
+                      onChange={(e) => {
+                        setEvidenceUrl(e.target.value);
+                        if (registrationMethod === "OPEN_ACCESS") setOrganizerPublished(false);
+                      }}
                     />
                     <label>
                       <input
                         type="checkbox"
                         disabled={busy}
                         checked={organizerPublished}
+                        required={registrationMethod === "OPEN_ACCESS"}
                         onChange={(e) => setOrganizerPublished(e.target.checked)}
                       />
-                      El organizador publica este canal y destino para inscripción y autoriza su uso público.
+                      {registrationMethod === "OPEN_ACCESS"
+                        ? "La convocatoria oficial del organizador indica expresamente que no hace falta inscribirse."
+                        : "El organizador publica este canal y destino para inscripción y autoriza su uso público."}
                     </label>
                   </>
                 ) : (
@@ -649,7 +705,17 @@ export function EditorialInspector({
             )}
             {candidate.registrationSupported && candidate.data.registration && (
               <p>
-                Inscripción: {candidate.data.registration.method} · {candidate.data.registration.destination}.{" "}
+                {candidate.data.registration.method === "OPEN_ACCESS" ? (
+                  candidate.data.registration.organizerPublished ? (
+                    "Acceso libre · Sin inscripción. "
+                  ) : (
+                    "Acceso libre pendiente de confirmar. "
+                  )
+                ) : (
+                  <>
+                    Inscripción: {candidate.data.registration.method} · {candidate.data.registration.destination}.{" "}
+                  </>
+                )}
                 <a href={candidate.data.registration.evidenceUrl} target="_blank" rel="noopener noreferrer">
                   Ver evidencia del organizador
                 </a>
@@ -666,7 +732,9 @@ export function EditorialInspector({
                       disabled={busy || !candidate.data.registration?.organizerPublished}
                       onChange={(e) => setRegistrationVerified(e.target.checked)}
                     />
-                    He verificado ahora el canal, destino y autorización de publicación del organizador.
+                    {candidate.data.registration?.method === "OPEN_ACCESS"
+                      ? "He verificado ahora en la convocatoria oficial que no hace falta inscribirse."
+                      : "He verificado ahora el canal, destino y autorización de publicación del organizador."}
                   </label>
                 )}
                 <label htmlFor="editorial-url">URL oficial verificada (HTTPS, sin query)</label>
@@ -682,7 +750,7 @@ export function EditorialInspector({
                     />
                     <small id="editorial-url-hint">
                       {candidate.data.registration
-                        ? "Es la evidencia de inscripción registrada y es la única que acepta el Engine. Para cambiarla, usa «Actualizar inscripción»."
+                        ? "Es la evidencia registrada y es la única que acepta el Engine. Para cambiarla, usa «Actualizar inscripción»."
                         : errors.APPROVE_WITHOUT_REGISTRATION}
                     </small>
                   </>

@@ -174,6 +174,7 @@ createServer(async (request, response) => {
     if (
       scenario === "empty" ||
       !row ||
+      (version === 1 && scenario === "open-access" && index % 5 !== 0) ||
       row.status !== "published" ||
       withdrawn.has(row.id) ||
       Date.parse(row.startInstant) <= Date.now()
@@ -236,6 +237,7 @@ createServer(async (request, response) => {
       : rows.filter(
           (row) =>
             row.status === "published" &&
+            !(version === 1 && scenario === "open-access" && rows.indexOf(row) % 5 !== 0) &&
             !withdrawn.has(row.id) &&
             matchesFilters(row, query) &&
             Date.parse(row.startInstant) >= Math.max(from, Date.now()) &&
@@ -255,6 +257,7 @@ function publicItem(row, index, version) {
     titleTranslations: { es: row.title, en: null },
     status: "upcoming",
   };
+  if (version === 1 && scenario === "open-access") item.registrationUrl = "https://example.org/book";
   if (version === 2) {
     delete item.registrationUrl;
     item.contractVersion = 2;
@@ -264,7 +267,8 @@ function publicItem(row, index, version) {
       { method: "WHATSAPP", destination: "+34600111222", action: "COPY_NUMBER" },
       { method: "PHONE", destination: "+34600111333", action: "CALL" },
       { method: "EMAIL", destination: "reservas@example.org", action: "COMPOSE_EMAIL" },
-    ][index % 4];
+      ...(scenario === "open-access" ? [{ method: "OPEN_ACCESS", destination: null, action: "NONE" }] : []),
+    ][index % (scenario === "open-access" ? 5 : 4)];
   }
   return item;
 }

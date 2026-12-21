@@ -6,6 +6,7 @@ const modules = {
   dashboard: "Resumen",
   activities: "Actividades",
   candidates: "Candidatos",
+  publication: "Acceso de la publicación enlazada",
   sources: "Fuentes",
   source: "Detalle de fuente",
   runs: "Ejecuciones",

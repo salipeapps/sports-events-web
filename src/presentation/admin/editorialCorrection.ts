@@ -1,6 +1,6 @@
 import type { AdminRole } from "@/domain/adminAccess";
 import type { EditorialData } from "@/domain/editorial";
-import type { OrganizerRegistration } from "@/domain/registration";
+import { decodeOrganizerRegistration, type OrganizerRegistration } from "@/domain/registration";
 
 /**
  * Independent editorial operations. All of them are sent to Engine as a single `CORRECT`
@@ -45,17 +45,24 @@ export function buildCorrection(data: EditorialData, change: CorrectionChange): 
       return correction;
     case "REGISTRATION": {
       if (!Object.hasOwn(data, "registration")) return null;
-      const registration = { ...change.registration };
+      let registration: OrganizerRegistration;
+      try {
+        registration = decodeOrganizerRegistration(change.registration, true);
+      } catch {
+        return null;
+      }
       const current = data.registration;
       if (
         current &&
         current.method === registration.method &&
         current.destination === registration.destination &&
         current.evidenceUrl === registration.evidenceUrl &&
-        current.organizerPublished === registration.organizerPublished
+        current.organizerPublished === registration.organizerPublished &&
+        (registration.method !== "OPEN_ACCESS" || data.registrationUri === null)
       )
         return null;
       correction.registration = registration;
+      if (registration.method === "OPEN_ACCESS") correction.registrationUri = null;
       return correction;
     }
     case "REGISTRATION_URI":

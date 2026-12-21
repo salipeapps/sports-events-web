@@ -19,6 +19,7 @@ import {
   type SourceStatus,
   type TemporalStatus,
 } from "@/domain/admin";
+import { decodePublishedRegistration, type PublishedRegistration } from "@/domain/registration";
 import { AdminReadError } from "@/domain/adminRead";
 import type { DiscoveryTokenResult } from "@/integrations/auth/discoveryToken";
 import { jsonBounded } from "@/integrations/discovery/readContract";
@@ -32,6 +33,7 @@ const rpc = {
   dashboard: "admin_dashboard_v1",
   candidates: "admin_candidates_v1",
   activities: "admin_activities_v1",
+  candidatePublication: "admin_candidate_publication_v1",
   organizers: "admin_organizers_v1",
   organizer: "admin_organizer_v1",
   sources: "admin_sources_v1",
@@ -496,6 +498,42 @@ export class SupabaseAdminReadRepository {
 
   private empty(paging: ReturnType<typeof pagination>): PageResult<ActivityListItem> {
     return { items: [], total: 0, page: paging.p_page, pageSize: paging.p_page_size };
+  }
+
+  /** Narrow, read-only view of the linked publication; do not coerce it into the legacy fixture DTO. */
+  async getLinkedPublicationRegistration(candidateId: string): Promise<
+    | { candidateFound: false; item: null }
+    | {
+        candidateFound: true;
+        item: null | {
+          id: string;
+          status: EditorialStatus;
+          registration: PublishedRegistration;
+        };
+      }
+  > {
+    if (!uuidPattern.test(candidateId)) incompatible();
+    const body = await this.call("candidatePublication", { p_candidate_id: candidateId });
+    const candidateFound = bool(body.candidateFound);
+    if (!candidateFound) {
+      if (body.item !== null) incompatible();
+      return { candidateFound: false, item: null };
+    }
+    if (body.item === null) return { candidateFound: true, item: null };
+    const item = obj(body.item);
+    if (item.kind !== "published") incompatible();
+    try {
+      return {
+        candidateFound: true,
+        item: {
+          id: uuid(item.id),
+          status: mapped(publicationStatusToWeb, item.status),
+          registration: decodePublishedRegistration(item.registration),
+        },
+      };
+    } catch {
+      return incompatible();
+    }
   }
 
   async getDashboardSummary(): Promise<DashboardSummary> {

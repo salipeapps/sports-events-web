@@ -713,3 +713,73 @@ test("approval without a registered evidence is stopped before calling the Engin
   await expect(page.getByRole("alert").filter({ hasText: "Corrige la inscripción antes de aprobar." })).toBeVisible();
   expect(payloads).toHaveLength(0);
 });
+
+test("explicit OPEN_ACCESS CORRECT clears legacy URI; APPROVE and REVERIFY use the exact official evidence", async ({
+  page,
+}) => {
+  const evidenceUrl = "https://example.org";
+  let inspection: EditorialInspection = withData(
+    { ...candidate, registrationSupported: true },
+    { ...candidate.data, registration: null },
+  );
+  const payloads: Record<string, unknown>[] = [];
+  await page.route("**" + inspectionPath, (route) => route.fulfill({ json: inspection }));
+  await page.route("**" + inspectionPath + "/commands", (route) => {
+    const payload = route.request().postDataJSON();
+    payloads.push(payload);
+    if (payload.action === "CORRECT") inspection = withData({ ...inspection, revision: 1 }, payload.correction);
+    if (payload.action === "APPROVE") inspection = { ...inspection, revision: 2, status: "accepted" };
+    if (payload.action === "PUBLISH")
+      inspection = {
+        ...inspection,
+        revision: 3,
+        publicationStatus: "published",
+        publicationId: "ca73b0ff-8001-4000-8000-111111111112",
+      };
+    return route.fulfill({ json: receipt(route.request().headers()["idempotency-key"]) });
+  });
+  await page.goto("/admin/editorial/" + candidateId);
+  await page.getByLabel("Decisión", { exact: true }).selectOption("CORRECT_REGISTRATION");
+  await page.getByLabel("Motivo obligatorio").fill("Convocatoria oficial revisada");
+  await page.getByLabel("Canal de inscripción", { exact: true }).selectOption("OPEN_ACCESS");
+  await expect(page.getByLabel("Destino de inscripción publicado")).toHaveCount(0);
+  await page.getByLabel("URL de la convocatoria oficial de acceso libre").fill(evidenceUrl);
+  await page.getByRole("button", { name: "Confirmar decisión" }).click();
+  expect(payloads).toHaveLength(0);
+  await page
+    .getByLabel("La convocatoria oficial del organizador indica expresamente que no hace falta inscribirse.")
+    .check();
+  await page.getByRole("button", { name: "Confirmar decisión" }).click();
+  await expect.poll(() => payloads.length).toBe(1);
+  expect(payloads[0].correction).toEqual({
+    ...candidate.data,
+    registrationUri: null,
+    registration: { method: "OPEN_ACCESS", destination: null, evidenceUrl, organizerPublished: true },
+  });
+  await expect(page.getByRole("definition").filter({ hasText: "Acceso libre · Sin inscripción" })).toBeVisible();
+  await page.getByLabel("Decisión", { exact: true }).selectOption("APPROVE");
+  await page.getByLabel("Motivo obligatorio").fill("He comprobado la convocatoria");
+  await page.getByLabel("Categoría", { exact: true }).selectOption("yoga");
+  await expect(page.getByLabel("URL oficial verificada (HTTPS, sin query)")).toHaveValue(evidenceUrl);
+  await page.getByRole("button", { name: "Confirmar decisión" }).click();
+  expect(payloads).toHaveLength(1);
+  await page.getByLabel("He verificado ahora en la convocatoria oficial que no hace falta inscribirse.").check();
+  await page.getByRole("button", { name: "Confirmar decisión" }).click();
+  await expect.poll(() => payloads.length).toBe(2);
+  expect(payloads[1]).toMatchObject({ action: "APPROVE", registrationVerified: true, verificationUrl: evidenceUrl });
+  await expect(page.getByRole("definition").filter({ hasText: "accepted" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "Sin publicar" })).toBeVisible();
+  await page.getByLabel("Decisión", { exact: true }).selectOption("PUBLISH");
+  await page.getByLabel("Motivo obligatorio").fill("Publicación explícita de la actividad");
+  await page.getByRole("button", { name: "Confirmar decisión" }).click();
+  await expect.poll(() => payloads.length).toBe(3);
+  expect(payloads[2]).toMatchObject({ action: "PUBLISH" });
+  await expect(page.getByRole("definition").filter({ hasText: /^published$/ })).toBeVisible();
+  await page.getByLabel("Decisión", { exact: true }).selectOption("REVERIFY");
+  await page.getByLabel("Motivo obligatorio").fill("Reverificada la convocatoria");
+  await expect(page.getByRole("button", { name: "Confirmar decisión" })).toBeDisabled();
+  await page.getByLabel("He verificado ahora en la convocatoria oficial que no hace falta inscribirse.").check();
+  await page.getByRole("button", { name: "Confirmar decisión" }).click();
+  await expect.poll(() => payloads.length).toBe(4);
+  expect(payloads[3]).toMatchObject({ action: "REVERIFY", registrationVerified: true, verificationUrl: evidenceUrl });
+});

@@ -38,7 +38,7 @@ confirmación humana obligatoria); `playwright.registration.config.ts` (catálog
 copia real al portapapeles, tel/mail/web, retirada y fallo upstream). Son fixtures
 explícitos offline. Prueba cruzada adicional después de EditorialCommandsIT:
 REGISTRATION_ENGINE_CONTRACT_DIR apunta a target/registration-web-contract del Engine;
-vitest engineContract.test.ts consume sin transformar las cuatro respuestas SQL PG17.
+vitest engineContract.test.ts consume sin transformar las cinco respuestas SQL PG17 (incluida OPEN_ACCESS tras V041).
 La captura SQL no reemplaza el futuro smoke HTTP anónimo real STAGING.
 
 Rollback: deshabilitar catálogo y B1, detener publicaciones; mantener el esquema y
@@ -86,3 +86,64 @@ Para el E2E real sigue siendo necesaria la confirmación humana del canal y
 destino oficial del organizador, y autorización independiente para
 CORRECT/APPROVE/PUBLISH/SUSPEND. Ni la nueva captura FDM EMAIL ni la presencia
 de RPC v2 son autorización de publicación.
+
+## Acceso libre explícito (Web #120 / Engine #436, V041)
+
+Contrato revisado contra [Engine #442](https://github.com/salipeapps/sports-events-engine/pull/442)
+(head inicial `20454e841c6a39559b3038baa37e36df56de573a`, head final
+`b9d5b079574520e932998edd11b86d14db71b5bf`, integrado como `b86a58cae1ea1443d1eb4a54def2e3fd1a310c19`),
+incluyendo el ADR multicanal y el contrato B1, idénticos entre ambas revisiones.
+Coordinación: [Web #120](https://github.com/salipeapps/sports-events-web/issues/120) y
+[piloto #54](https://github.com/salipeapps/sports-events-web/issues/54). No implica GO ni cierre del piloto.
+
+- CORRECT: selección expresa del administrador; no hay destino y se borra la URI heredada.
+  `correction.registrationUri: null`, `correction.registration: {"method":"OPEN_ACCESS","destination":null,"evidenceUrl":"https://example.org/activity","organizerPublished":true}`.
+  La convocatoria oficial debe decir expresamente que no hace falta inscribirse; comprobarlo es una decisión
+  humana, no un resultado de la validación sintáctica HTTPS. El precio, organizador, ubicación y horario se conservan.
+  Un snapshot del Engine con confirmación falsa se puede inspeccionar como pendiente, nunca aprobar ni reenviar como
+  CORRECT de acceso libre hasta confirmarlo. No se infiere de precio cero, ausencia de URI o de inscripción.
+- APPROVE (reviewer/admin) y REVERIFY (admin): nueva confirmación expresa, `registrationVerified:true` y
+  `verificationUrl` exactamente igual a `evidenceUrl`, sin normalizaciones. El Engine sigue siendo la autoridad de
+  igualdad con el contenido vigente, ubicación, fecha, conflictos, versión/revisión, roles e idempotencia.
+- Catálogo lista v2/v3 (ítems v2) y detalle v2:
+  `registration: {"method":"OPEN_ACCESS","destination":null,"action":"NONE"}`. Texto «Acceso libre · Sin inscripción»,
+  no CTA, acción ni métrica de inscripción. `sourceUrl` sigue siendo un enlace informativo independiente.
+  V1 sigue WEB-only en Engine; la Web rechaza un objeto de inscripción v2 en un ítem v1. No hay fallback.
+- Admin: enlace desde el inspector a una vista separada y de solo lectura de la publicación enlazada, detrás del
+  gate existente `ADMIN_READ_MODE=SUPABASE_READ`, usando `admin_candidate_publication_v1` con JWT del usuario,
+  no-store y proyección mínima. Admite `registration: {"method":"OPEN_ACCESS","url":null,"verified":true}`, sin
+  contactos ni evidencia. Distingue candidato ausente, publicación inexistente y error de lectura; no usa la
+  representación legacy de fixture ni confunde información del candidato con la publicación.
+
+### Orden coordinado y QA (pendientes de autorizaciones separadas)
+
+1. Revisiones independientes y CI completa Web. Engine #442 registró inicialmente 96 unitarias y ensayo aislado
+   PG17.11; el head final corrigió únicamente EditorialCommandsIT y CI terminó en success
+   ([ejecución 50771327409](https://github.com/salipeapps/sports-events-engine/actions/runs/50771327409)).
+   Engine #442 ya está integrada por su propio hilo; eso no autoriza despliegue ni publicación aislada.
+   Las pruebas Web offline utilizan fixtures etiquetados. El puente de contrato real se ejecuta tras obtener
+   las respuestas PG17 sin transformar del Engine, no con datos de STAGING.
+2. Antes de fusionar, coordinar ventana porque un push a develop de Web notifica al pipeline Engine y puede
+   desplegar la Web. No modificar los gates ni los pines actuales para simular una revisión de un commit cuya
+   imagen desplegada no se ha verificado. Revisar el SHA final de Engine, su imagen/digest y compatibilidad exacta, incorporar
+   ese SHA a la allowlist B1 en una revisión explícita antes de habilitar los comandos frente a la nueva imagen;
+   no usar el SHA de una PR como atestación del despliegue. Mantener H5 y Discovery de pago OFF.
+3. Con GO M separado, seguir `docs/staging-v041-open-access-gate.md` del Engine: verificar inventario/ledger de V040,
+   backup y hashes; atestación pre → operador (dry-run y aplicación única V041 opt-in) → observe → record.
+   El operador ejecuta la SQL; no el agente ni Flyway automático. V041 solo cambia dos cuerpos, no hace backfill.
+4. Tras registrar V041 y cerrar su gate, con GO de despliegue separado verificar las revisiones exactas de Web
+   compatible y Engine y smoke de lectura anónima (v3 lista, v2 detalle, v1 excluye no WEB), Admin y Reviewer,
+   denegaciones, no-store y ausencia de degradación silenciosa. No habilitar PROD; conservar los flags vigentes.
+5. Con GO editorial separado, elegir actividad FUTURA, convocatoria oficial con mención expresa de acceso libre,
+   ubicación comprobada y organizador. El ejemplo histórico Esports al Barri del 19/12/2026 ya no es elegible.
+   CORRECT con URI nula; APPROVE por Reviewer con evidencia exacta; comprobar que no aparece hasta PUBLISH por Admin;
+   probar REVERIFY por Admin y finalmente retirada con SUSPEND si se autoriza. Revisar ficha móvil y escritorio,
+   mezcla de cinco canales, convocatoria informativa, precio desconocido independiente, ausencia de CTA y métricas
+   de inscripción. Negativos: evidencia ausente/insegura, destino no nulo, acción distinta de NONE, evidencia distinta
+   al aprobar, confirmación ausente, roles no autorizados, conflicto/revisión obsoleta. Validar explícitamente
+   que v1 no muestra la actividad. No contar el piloto como aprobado hasta satisfacer #54.
+6. Si hay incompatibilidad, detener escrituras y publicación; antes de volver a una Web anterior, suspender con
+   autorización las actividades OPEN_ACCESS, comprobar su retirada y mantener V041 registrada. No clean/repair,
+   no downgrade a v1, no cambios de grants ni migraciones históricas; seguir contingencia Engine.
+
+Nada de lo anterior autoriza despliegue, SQL, jobs o publicación real por la PR Web.

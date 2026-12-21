@@ -188,3 +188,22 @@ test("the detail stays on the v2 contract and the way back keeps the v3 search",
   await expect(page).toHaveURL(`/${search}#activities`);
   await expect(page.getByRole("article")).toHaveCount(3);
 });
+
+test("v3 list mixes explicit access with the four registration channels and links to v2 detail", async ({
+  page,
+  request,
+}) => {
+  await request.post("http://127.0.0.1:3132/test/scenario/open-access");
+  await page.goto("/");
+  const cards = page.getByRole("article");
+  await expect(cards.nth(0).locator('[data-outbound-channel="WEB"]')).toBeVisible();
+  await expect(cards.nth(1).locator('[data-outbound-channel="WHATSAPP"]')).toBeVisible();
+  await expect(cards.nth(2).locator('[data-outbound-channel="PHONE"]')).toBeVisible();
+  await expect(cards.nth(3).locator('[data-outbound-channel="EMAIL"]')).toBeVisible();
+  const open = cards.nth(4);
+  await expect(open.getByText("Acceso libre · Sin inscripción")).toBeVisible();
+  await expect(open.locator('[data-outbound="registration"]')).toHaveCount(0);
+  await open.getByRole("link", { name: /Ver ficha/ }).click();
+  await expect(page.getByText("Acceso libre · Sin inscripción")).toBeVisible();
+  await expect(page.locator('[data-outbound="registration"]')).toHaveCount(0);
+});

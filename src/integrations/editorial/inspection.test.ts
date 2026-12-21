@@ -64,3 +64,42 @@ it("keeps a reviewed Momoyoga lesson as source, booking destination and evidence
   expect(inspection.data.registration).toEqual(registration);
   expect(inspection.correctionBase?.registrationUri).toBe(lesson);
 });
+
+describe("OPEN_ACCESS inspection", () => {
+  const registration = {
+    method: "OPEN_ACCESS",
+    destination: null,
+    evidenceUrl: "https://example.org",
+    organizerPublished: true,
+  };
+  it("preserves the explicit null and exact evidence, including pending confirmation", () => {
+    for (const organizerPublished of [true, false]) {
+      const current = { ...registration, organizerPublished };
+      const raw = {
+        ...inspectionFixture,
+        data: { ...inspectionFixture.data, registrationUri: null, registration: current },
+      };
+      expect(normalizeInspection(raw, id)).toMatchObject({
+        registrationSupported: true,
+        data: { registration: current, registrationUri: null },
+        correctionBase: raw.data,
+      });
+    }
+  });
+  it.each([
+    { registrationUri: "https://example.org/book" },
+    { registrationUri: "http://example.org/book" },
+    { registrationUri: undefined },
+    { registration: { ...registration, destination: "https://example.org/book" } },
+    { registration: { ...registration, evidenceUrl: undefined } },
+    { registration: { ...registration, evidenceUrl: "https://example.org/?token=private" } },
+    { registration: { ...registration, organizerPublished: "true" } },
+  ])("rejects malformed or contradictory open access %j", (change) => {
+    expect(() =>
+      normalizeInspection(
+        { ...inspectionFixture, data: { ...inspectionFixture.data, registrationUri: null, registration, ...change } },
+        id,
+      ),
+    ).toThrow("INCOMPATIBLE_CONTRACT");
+  });
+});

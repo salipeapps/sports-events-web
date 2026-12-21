@@ -88,7 +88,11 @@ function Registration({ occurrence, locale, title }: { occurrence: DetailOccurre
         registration={occurrence.registration}
         title={title}
         locale={locale}
-        tracking={outboundAttributes(occurrence.id, "registration", occurrence.registration.method, "detail")}
+        tracking={
+          occurrence.registration.method === "OPEN_ACCESS"
+            ? {}
+            : outboundAttributes(occurrence.id, "registration", occurrence.registration.method, "detail")
+        }
       />
     );
   if (occurrence.registrationUrl)
@@ -232,7 +236,9 @@ export function OccurrenceDetail({ occurrence, locale = "es" }: { occurrence: De
       <section className="public-detail-section" aria-labelledby="registration-title">
         <h2 id="registration-title">{t.registration}</h2>
         <Registration occurrence={occurrence} locale={locale} title={title} />
-        <p className="public-detail-note">{t.registrationNote}</p>
+        {occurrence.registration?.method !== "OPEN_ACCESS" && (
+          <p className="public-detail-note">{t.registrationNote}</p>
+        )}
       </section>
 
       <section className="public-detail-section" aria-labelledby="provenance-title">

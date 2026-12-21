@@ -305,6 +305,12 @@
   color: var(--public-muted);
   font-size: 10px;
 }
+.public-open-access {
+  display: block;
+  color: var(--public-green);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .public-card-footer a {
   display: flex;
   justify-content: space-between;

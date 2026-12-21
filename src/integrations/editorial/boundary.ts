@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { decodeReason, isAsciiReason } from "@/domain/editorialImport";
-import { isSafeRegistrationUrl } from "@/domain/registration";
+import { decodeOrganizerRegistration, isSafeRegistrationUrl } from "@/domain/registration";
 import {
   discoveryQueryActions,
   discoveryQueryBodyBytes,
@@ -158,6 +158,14 @@ export function validateEditorialCommand(
   } else if (action === "CORRECT") {
     exactKeys(value, [...common, "correction"]);
     if (!isRecord(value.correction)) fail("INVALID_REQUEST");
+    if (Object.hasOwn(value.correction, "registration") && value.correction.registration !== null) {
+      try {
+        const registration = decodeOrganizerRegistration(value.correction.registration, true);
+        if (registration.method === "OPEN_ACCESS" && value.correction.registrationUri !== null) fail("INVALID_REQUEST");
+      } catch {
+        fail("INVALID_REQUEST");
+      }
+    }
   } else if (action === "RESOLVE_CONFLICTS") {
     exactKeys(value, [...common, "conflictEvidenceIds"]);
     const ids = value.conflictEvidenceIds;

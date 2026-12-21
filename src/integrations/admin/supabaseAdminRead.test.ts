@@ -400,3 +400,55 @@ describe("Remote Admin repository", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+describe("Admin linked publication registration", () => {
+  const registration = { method: "OPEN_ACCESS", url: null, verified: true };
+  const body = { contractVersion: 1, candidateFound: true, item: { ...publicationRow, registration } };
+  it.each(["admin", "reviewer"] as const)("reads the redacted registration via the fixed RPC for %s", async (role) => {
+    const { reader, calls } = setup([{ body }], authorized(role));
+    expect(await reader.getLinkedPublicationRegistration(ids.candidate)).toEqual({
+      candidateFound: true,
+      item: { id: ids.publication, status: "suspended", registration },
+    });
+    expect(calls[0]).toMatchObject({
+      url: origin + "/rest/v1/rpc/admin_candidate_publication_v1",
+      body: { p_candidate_id: ids.candidate },
+      init: { cache: "no-store", headers: { Authorization: "Bearer user-jwt", "Content-Profile": "api" } },
+    });
+  });
+  it.each([
+    { method: "WEB", url: "https://example.org/book", verified: true },
+    { method: "WHATSAPP", url: null, verified: true },
+    { method: "PHONE", url: null, verified: true },
+    { method: "EMAIL", url: null, verified: true },
+    { method: null, url: null, verified: false },
+  ])("preserves the existing redacted shapes %j", async (registration) => {
+    const { reader } = setup([{ body: { ...body, item: { ...body.item, registration } } }]);
+    expect((await reader.getLinkedPublicationRegistration(ids.candidate)).item?.registration).toEqual(registration);
+  });
+  it.each([
+    { ...registration, url: "https://example.org/book" },
+    { ...registration, verified: false },
+    { ...registration, url: undefined },
+    { ...registration, destination: null },
+    { ...registration, method: "UNKNOWN" },
+  ])("fails closed on invalid publication registration %j", async (registration) => {
+    const { reader } = setup([{ body: { ...body, item: { ...body.item, registration } } }]);
+    await expect(reader.getLinkedPublicationRegistration(ids.candidate)).rejects.toMatchObject({
+      code: "READ_UNAVAILABLE",
+    });
+  });
+  it("keeps candidate missing distinct from no linked publication and rejects unauthorized reads", async () => {
+    const { reader } = setup([
+      { body: { ...body, candidateFound: false, item: null } },
+      { body: { ...body, item: null } },
+    ]);
+    expect(await reader.getLinkedPublicationRegistration(ids.candidate)).toEqual({ candidateFound: false, item: null });
+    expect(await reader.getLinkedPublicationRegistration(ids.candidate)).toEqual({ candidateFound: true, item: null });
+    const denied = setup([], { status: "denied", code: "FORBIDDEN" });
+    await expect(denied.reader.getLinkedPublicationRegistration(ids.candidate)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(denied.fetcher).not.toHaveBeenCalled();
+  });
+});
