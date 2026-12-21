@@ -17,6 +17,7 @@ export function RegistrationAction({
 }) {
   const [message, setMessage] = useState("");
   const text = messages(locale).registration;
+  if (registration.method === "OPEN_ACCESS") return <span className="public-open-access">{text.openAccess}</span>;
   if (registration.method === "WHATSAPP")
     return (
       <div>

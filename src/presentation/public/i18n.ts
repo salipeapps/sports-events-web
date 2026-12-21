@@ -131,6 +131,7 @@ const es = {
     originalSource: "Ver convocatoria original del organizador",
   },
   registration: {
+    openAccess: "Acceso libre · Sin inscripción",
     whatsapp: "Reservar por WhatsApp: ",
     copyAria: "Copiar número de WhatsApp",
     copy: "Copiar número",
@@ -334,6 +335,7 @@ const en: Messages = {
     originalSource: "View the organiser's original announcement",
   },
   registration: {
+    openAccess: "Open access · No registration required",
     whatsapp: "Book via WhatsApp: ",
     copyAria: "Copy WhatsApp number",
     copy: "Copy number",

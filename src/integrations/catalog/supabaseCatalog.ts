@@ -185,6 +185,18 @@ function occurrence(
   // Only explicitly public fields are reconstructed; never spread provider objects into the page.
   if (item.contractVersion !== version || item.timeZone !== "Europe/Madrid" || !uuid.test(text(item.id)))
     return incompatible();
+  if (version === 1 && Object.hasOwn(item, "registration")) incompatible();
+  const registration =
+    version === 2
+      ? (() => {
+          try {
+            return decodePublicRegistration(item.registration);
+          } catch {
+            return incompatible();
+          }
+        })()
+      : undefined;
+  if (registration?.method === "OPEN_ACCESS" && item.registrationUrl != null) incompatible();
   const startInstant = instant(item.startInstant);
   const endInstant = item.endInstant === null ? null : instant(item.endInstant);
   const status = enumValue(item.status, ["upcoming", "in_progress"]);
@@ -202,7 +214,7 @@ function occurrence(
     registrationUrl: version === 1 ? registrationUrl(item.registrationUrl) : null,
     ...(version === 2
       ? {
-          registration: decodePublicRegistration(item.registration),
+          registration,
           sourceUrl: isSafeRegistrationUrl(item.sourceUrl) ? item.sourceUrl : incompatible(),
         }
       : {}),

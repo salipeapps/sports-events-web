@@ -119,3 +119,30 @@ describe("editorial action mapping", () => {
     expect(canSubmitAction("reviewer", "PUBLISH")).toBe(false);
   });
 });
+
+it("CORRECT switches to explicit access and removes the old legacy URI only, never prices", () => {
+  const registration = {
+    method: "OPEN_ACCESS",
+    destination: null,
+    evidenceUrl: "https://example.org/activity",
+    organizerPublished: true,
+  } as const;
+  const snapshot = structuredClone(withRegistration);
+  const correction = buildCorrection(withRegistration, { kind: "REGISTRATION", registration });
+  expect(correction).toEqual({ ...snapshot, registrationUri: null, registration });
+  expect(withRegistration).toEqual(snapshot);
+  expect(buildCorrection(correction!, { kind: "REGISTRATION", registration })).toBeNull();
+  expect(
+    buildCorrection(withRegistration, {
+      kind: "REGISTRATION",
+      registration: { ...registration, organizerPublished: false },
+    }),
+  ).toBeNull();
+  expect(
+    buildCorrection(withRegistration, { kind: "REGISTRATION", registration: { ...registration, evidenceUrl: "" } }),
+  ).toBeNull();
+  expect(buildCorrection(correction!, { kind: "REGISTRATION", registration: withRegistration.registration! })).toEqual({
+    ...correction,
+    registration: withRegistration.registration,
+  });
+});

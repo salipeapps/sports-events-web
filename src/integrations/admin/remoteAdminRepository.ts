@@ -53,15 +53,18 @@ export function createRemoteAdminRepository(reader: SupabaseAdminReadRepository)
   };
 }
 
-export function createLiveAdminRepository(): AdminRepository {
+export function createLiveAdminReader(): SupabaseAdminReadRepository {
+  if (!isAdminSupabaseReadEnabled()) throw new AdminReadError("NOT_AVAILABLE");
   const config = getAuthConfig();
   if (!config) throw new AdminReadError("NOT_AVAILABLE");
-  return createRemoteAdminRepository(
-    new SupabaseAdminReadRepository({
-      origin: config.url,
-      publishableKey: config.key,
-      fetcher: fetch,
-      authorize: getDiscoveryAccessToken,
-    }),
-  );
+  return new SupabaseAdminReadRepository({
+    origin: config.url,
+    publishableKey: config.key,
+    fetcher: fetch,
+    authorize: getDiscoveryAccessToken,
+  });
+}
+
+export function createLiveAdminRepository(): AdminRepository {
+  return createRemoteAdminRepository(createLiveAdminReader());
 }

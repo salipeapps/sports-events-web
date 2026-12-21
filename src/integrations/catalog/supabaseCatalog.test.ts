@@ -567,3 +567,82 @@ describe("server-side filters (#51)", () => {
     expect(() => validateCatalogQuery({ ...query, ...extra } as unknown as CatalogQuery)).toThrow("INVALID_REQUEST");
   });
 });
+
+describe("OPEN_ACCESS public v2/v3", () => {
+  const registration = { method: "OPEN_ACCESS", destination: null, action: "NONE" };
+  const sourceUrl = "https://example.org/activity";
+  const item = occurrence({ contractVersion: 2, registration, sourceUrl });
+  it.each([2, 3] as const)("list v%s preserves all five channels with unknown open-access price", (version) => {
+    const methods = [
+      { method: "WEB", destination: "https://example.org/book", action: "OPEN_HTTPS" },
+      { method: "WHATSAPP", destination: "+34600111222", action: "COPY_NUMBER" },
+      { method: "PHONE", destination: "+34600111333", action: "CALL" },
+      { method: "EMAIL", destination: "reservas@example.org", action: "COMPOSE_EMAIL" },
+      registration,
+    ];
+    const items = methods.map((registration, index) => ({
+      ...item,
+      id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+      registration,
+    }));
+    const result = decodeCatalogPage({ contractVersion: version, items, nextCursor: null }, query, now, version);
+    expect(result.items.map((row) => row.registration)).toEqual(methods);
+    expect(result.items[4]).toMatchObject({ prices: [], registrationUrl: null, sourceUrl });
+  });
+  it.each([2, 3] as const)(
+    "list v%s rejects an invalid open-access item without dropping it or falling back",
+    (version) => {
+      for (const bad of [
+        { ...registration, destination: "https://example.org/book" },
+        { ...registration, action: "OPEN_HTTPS" },
+        { method: "OPEN_ACCESS", action: "NONE" },
+        null,
+      ]) {
+        expect(() =>
+          decodeCatalogPage(
+            { contractVersion: version, items: [{ ...item, registration: bad }], nextCursor: null },
+            query,
+            now,
+            version,
+          ),
+        ).toThrow("INCOMPATIBLE_CONTRACT");
+      }
+    },
+  );
+  it("decodes v2 detail and rejects contradictory or missing values", () => {
+    expect(decodeCatalogDetail({ contractVersion: 2, item }, item.id, now, 2)).toMatchObject({
+      registration,
+      registrationUrl: null,
+      sourceUrl,
+    });
+    for (const change of [
+      { registration: { ...registration, action: "CALL" } },
+      { registration: { ...registration, destination: "" } },
+      { sourceUrl: "http://example.org/activity" },
+      { registration: undefined },
+    ]) {
+      expect(() => decodeCatalogDetail({ contractVersion: 2, item: { ...item, ...change } }, item.id, now, 2)).toThrow(
+        "INCOMPATIBLE_CONTRACT",
+      );
+    }
+  });
+  it("does not interpret an explicit v2 instruction in a v1 envelope", () => {
+    expect(() => decodeCatalogPage(envelope([occurrence({ registration })]), query, now, 1)).toThrow(
+      "INCOMPATIBLE_CONTRACT",
+    );
+  });
+  it("rejects missing registration even if price is zero", () => {
+    expect(() =>
+      decodeCatalogPage(
+        {
+          contractVersion: 2,
+          items: [{ ...item, registration: undefined, prices: [{ type: "free", amount: 0 }] }],
+          nextCursor: null,
+        },
+        query,
+        now,
+        2,
+      ),
+    ).toThrow("INCOMPATIBLE_CONTRACT");
+  });
+});

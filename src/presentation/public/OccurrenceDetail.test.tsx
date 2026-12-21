@@ -180,3 +180,32 @@ describe("public occurrence detail (#52)", () => {
     expect(JSON.parse(serialized).name).toBe("TEST </script><b>");
   });
 });
+
+it.each(["es", "en"] as const)(
+  "renders explicit access without CTA or signup metric in card and detail (%s)",
+  (locale) => {
+    const occurrence = {
+      ...base,
+      registration: { method: "OPEN_ACCESS", destination: null, action: "NONE" } as const,
+      sourceUrl: "https://example.org/activity",
+    };
+    for (const html of [
+      renderToStaticMarkup(<OccurrenceCard occurrence={occurrence} locale={locale} />),
+      renderToStaticMarkup(<OccurrenceDetail occurrence={occurrence} locale={locale} />),
+    ]) {
+      expect(html).toContain(
+        locale === "es" ? "Acceso libre · Sin inscripción" : "Open access · No registration required",
+      );
+      expect(html).toContain('href="https://example.org/activity"');
+      expect(html).toContain('data-outbound="source"');
+      expect(html).not.toMatch(
+        /data-outbound="registration"|href="(?:tel|mailto):|Copiar número|Ir a inscripción|Go to registration|Copy number/,
+      );
+      expect(html).not.toContain("wa.me");
+    }
+    expect(renderToStaticMarkup(<OccurrenceDetail occurrence={occurrence} />)).toContain("Precio por confirmar");
+    expect(renderToStaticMarkup(<OccurrenceDetail occurrence={base} />)).not.toContain(
+      "Acceso libre · Sin inscripción",
+    );
+  },
+);

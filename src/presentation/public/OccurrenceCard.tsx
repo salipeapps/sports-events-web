@@ -118,7 +118,11 @@ export function OccurrenceCard({ occurrence, locale = "es" }: { occurrence: Publ
             registration={occurrence.registration}
             title={title}
             locale={locale}
-            tracking={outboundAttributes(occurrence.id, "registration", occurrence.registration.method, "card")}
+            tracking={
+              occurrence.registration.method === "OPEN_ACCESS"
+                ? {}
+                : outboundAttributes(occurrence.id, "registration", occurrence.registration.method, "card")
+            }
           />
         )}
         {!occurrence.registration && occurrence.registrationUrl && (

@@ -696,7 +696,14 @@ describe("Engine call diagnostics (#88)", () => {
     ...reject,
     action: "CORRECT",
     reason: "Private reason " + email,
-    correction: { registration: { method: "EMAIL", destination: email } },
+    correction: {
+      registration: {
+        method: "EMAIL",
+        destination: email,
+        evidenceUrl: "https://example.org/activity",
+        organizerPublished: true,
+      },
+    },
   };
   function lines(spy: { mock: { calls: unknown[][] } }) {
     // The readiness probe has its own line (`op=<op>.probe`); these tests look at the Engine API call.
@@ -846,4 +853,67 @@ describe("Engine call diagnostics (#88)", () => {
       log.restore();
     }
   });
+});
+
+describe("OPEN_ACCESS editorial command boundary", () => {
+  const registration = {
+    method: "OPEN_ACCESS",
+    destination: null,
+    evidenceUrl: "https://example.org",
+    organizerPublished: true,
+  };
+  const correct = {
+    ...reject,
+    action: "CORRECT",
+    correction: { ...inspectionFixture.data, registrationUri: null, registration },
+  };
+  it("forwards the exact CORRECT only for admin", async () => {
+    const reviewer = setup("reviewer");
+    expect((await reviewer.run("command", request("command", correct))).status).toBe(403);
+    expect(reviewer.fetcher).not.toHaveBeenCalled();
+    const admin = setup();
+    expect((await admin.run("command", request("command", correct))).status).toBe(200);
+    expect(admin.fetcher).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ body: JSON.stringify(correct) }),
+    );
+  });
+  it.each([
+    { registrationUri: undefined },
+    { registrationUri: "https://example.org/book" },
+    { registration: { ...registration, destination: "" } },
+    { registration: { ...registration, destination: undefined } },
+    { registration: { ...registration, evidenceUrl: undefined } },
+    { registration: { ...registration, evidenceUrl: "https://example.org/?token=private" } },
+    { registration: { ...registration, organizerPublished: false } },
+    { registration: { ...registration, action: "NONE" } },
+  ])("rejects invalid CORRECT before dispatch: %j", async (change) => {
+    const admin = setup();
+    const payload = { ...correct, correction: { ...correct.correction, ...change } };
+    expect((await admin.run("command", request("command", payload))).status).toBe(400);
+    expect(admin.fetcher).not.toHaveBeenCalled();
+  });
+  it.each(["APPROVE", "REVERIFY"] as const)(
+    "sends the exact evidence and attestation to Engine for %s",
+    async (action) => {
+      const payload =
+        action === "APPROVE"
+          ? { ...approve, verificationUrl: registration.evidenceUrl, registrationVerified: true }
+          : { ...reject, action, verificationUrl: registration.evidenceUrl, registrationVerified: true };
+      const deployment = {
+        ...env,
+        EDITORIAL_REGISTRATION_ENABLED: "enabled",
+        EDITORIAL_ENGINE_REVIEWED_SHA: "fd593be3d44c48080fd211c2b390e0a055133e3a",
+      };
+      const ctx = setup(action === "APPROVE" ? "reviewer" : "admin", deployment);
+      expect((await ctx.run("command", request("command", payload))).status).toBe(200);
+      expect(ctx.fetcher).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ body: JSON.stringify(payload) }),
+      );
+      expect((await ctx.run("command", request("command", { ...payload, registrationVerified: false }))).status).toBe(
+        400,
+      );
+    },
+  );
 });

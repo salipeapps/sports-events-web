@@ -1,4 +1,4 @@
-import { isRegistrationDestination, isSafeRegistrationUrl } from "@/domain/registration";
+import { decodeOrganizerRegistration } from "@/domain/registration";
 import type { EditorialData, EditorialInspection } from "@/domain/editorial";
 import { isCatalogInstant } from "@/domain/publicCatalog";
 
@@ -140,20 +140,13 @@ function data(value: unknown): EditorialData {
       ? {
           registration: (() => {
             if (raw.registration === null) return null;
-            const r = record(raw.registration);
-            if (
-              Object.keys(r).length !== 4 ||
-              !isRegistrationDestination(r.method, r.destination) ||
-              !isSafeRegistrationUrl(r.evidenceUrl) ||
-              typeof r.organizerPublished !== "boolean"
-            )
-              invalid();
-            return {
-              method: r.method,
-              destination: r.destination as string,
-              evidenceUrl: r.evidenceUrl as string,
-              organizerPublished: r.organizerPublished as boolean,
-            };
+            try {
+              const registration = decodeOrganizerRegistration(raw.registration);
+              if (registration.method === "OPEN_ACCESS" && raw.registrationUri !== null) invalid();
+              return registration;
+            } catch {
+              return invalid();
+            }
           })(),
         }
       : {}),
