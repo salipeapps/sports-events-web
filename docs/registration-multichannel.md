@@ -147,3 +147,31 @@ Coordinación: [Web #120](https://github.com/salipeapps/sports-events-web/issues
    no downgrade a v1, no cambios de grants ni migraciones históricas; seguir contingencia Engine.
 
 Nada de lo anterior autoriza despliegue, SQL, jobs o publicación real por la PR Web.
+
+### Revisión del pin de Engine para QA (22/12/2026; pendiente de revisión independiente)
+
+- Engine desplegado: `c70e6f62fd5902e7fee7e79c8301f46fd5f44b57`, imagen
+  `sha256:2280ca0cdaa5aecd7353c97e52fe20a91d542fbed6a69bab8075334237925dee`,
+  revisión editorial `moumeet-editorial-staging-00069-jur` según el
+  [despliegue 51000160394](https://github.com/salipeapps/sports-events-engine/actions/runs/51000160394).
+  El plan registrado `stg-c70e6f62fd59-51000160394-1` pasó smoke y postverificación;
+  V041 consta aplicada por el procedimiento del operador. No se ejecutó el Job de captura.
+- La comparación exacta de `b86a58cae1ea1443d1eb4a54def2e3fd1a310c19` (integración #442)
+  con el SHA desplegado cambia exclusivamente `deploy/staging/policy.json` y
+  `scripts/deploy/test_v041_open_access_gate.py`; no cambia código funcional, SQL ni contratos.
+  Se revisaron `EditorialController`, `EditorialApiConfiguration`, `JdbcEditorialCommands`,
+  `Registration`, `JdbcCatalogProjectionStore`, V041 y los contratos ADR/B1 del SHA final:
+  se conservan el endpoint B1, las precondiciones, autorización y recibos, y el quinto canal
+  con destino nulo y proyección NONE; la lectura Admin no devuelve destino de inscripción.
+- La propuesta incorpora solo ese SHA completo a la allowlist B1 multicanal. No altera pines
+  históricos, roles ni condiciones de STAGING; no habilita H5 ni Discovery por sí misma.
+  Las pruebas cubren opt-in, SHA truncado/distinto o SHA de integración no desplegado,
+  PROD, B1 deshabilitado y Discovery smoke; se mantienen los formatos multicanal estrictos.
+- Antes de fusionar, revisión independiente y CI; coordinar el despliegue automático de Web.
+  Con GO específico, comprobar de nuevo ledger, revisión/digest y que no hubo cambios concurrentes,
+  configurar el pin exacto `EDITORIAL_ENGINE_REVIEWED_SHA=c70e6f62fd5902e7fee7e79c8301f46fd5f44b57`
+  exclusivamente en el proyecto Web STAGING y verificar el deployment resultante. Este pin es
+  declarativo: mantener uno antiguo no certifica el runtime nuevo. No ejecutar comandos contra
+  la imagen nueva con un pin desactualizado. No modificar otros gates, ni PROD, ni lanzar jobs.
+- La revisión de compatibilidad y las pruebas offline no son el GO editorial; sigue pendiente
+  la QA real con evidencia oficial de una actividad futura y las autorizaciones del paso 5.
