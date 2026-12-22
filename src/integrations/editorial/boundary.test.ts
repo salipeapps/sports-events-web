@@ -377,35 +377,47 @@ it("requires the exact coordinated Engine SHA and explicit registration gate", (
   ).toBe(false);
 });
 
-it("requires registration opt-in and every STAGING gate for the deployed Engine commit", () => {
-  const current = { ...env, EDITORIAL_ENGINE_REVIEWED_SHA: "36480eea25d392a90050cf49466cf55dd478e392" };
-  expect(editorialB1Enabled(current)).toBe(false);
-  const optedIn = { ...current, EDITORIAL_REGISTRATION_ENABLED: "enabled" };
-  expect(editorialB1Enabled(optedIn)).toBe(true);
-  for (const change of [
-    { APP_ENV: "production" },
-    { EDITORIAL_B1_ENABLED: "disabled" },
-    { DISCOVERY_STAGING_SMOKE_ENABLED: "enabled" },
-    { EDITORIAL_ENGINE_REVIEWED_SHA: "36480eea25d392a90050cf49466cf55dd478e391" },
-  ])
-    expect(editorialB1Enabled({ ...optedIn, ...change })).toBe(false);
-});
+it.each(["36480eea25d392a90050cf49466cf55dd478e392", "c70e6f62fd5902e7fee7e79c8301f46fd5f44b57"])(
+  "requires registration opt-in and every STAGING gate for deployed Engine commit %s",
+  (sha) => {
+    const current = { ...env, EDITORIAL_ENGINE_REVIEWED_SHA: sha };
+    expect(editorialB1Enabled(current)).toBe(false);
+    const optedIn = { ...current, EDITORIAL_REGISTRATION_ENABLED: "enabled" };
+    expect(editorialB1Enabled(optedIn)).toBe(true);
+    for (const change of [
+      { APP_ENV: "production" },
+      { EDITORIAL_B1_ENABLED: "disabled" },
+      { DISCOVERY_STAGING_SMOKE_ENABLED: "enabled" },
+      { EDITORIAL_ENGINE_REVIEWED_SHA: sha.slice(0, -1) + "0" },
+      { EDITORIAL_ENGINE_REVIEWED_SHA: sha.slice(0, 7) },
+      { EDITORIAL_ENGINE_REVIEWED_SHA: "b86a58cae1ea1443d1eb4a54def2e3fd1a310c19" },
+    ])
+      expect(editorialB1Enabled({ ...optedIn, ...change })).toBe(false);
+  },
+);
 
-it("requires the explicit multichannel contract with the deployed Engine commit", async () => {
-  const ctx = setup("admin", {
-    ...env,
-    EDITORIAL_REGISTRATION_ENABLED: "enabled",
-    EDITORIAL_ENGINE_REVIEWED_SHA: "36480eea25d392a90050cf49466cf55dd478e392",
-  });
-  expect((await ctx.run("command", request("command", approve))).status).toBe(400);
-  expect(
-    (await ctx.run("command", request("command", { ...reject, action: "CORRECT", correction: inspectionFixture.data })))
-      .status,
-  ).toBe(400);
-  expect(ctx.fetcher).not.toHaveBeenCalled();
-  ctx.fetcher.mockResolvedValue(upstream(inspectionFixture));
-  expect((await ctx.run("inspect")).status).toBe(503);
-});
+it.each(["36480eea25d392a90050cf49466cf55dd478e392", "c70e6f62fd5902e7fee7e79c8301f46fd5f44b57"])(
+  "requires the explicit multichannel contract with deployed Engine commit %s",
+  async (sha) => {
+    const ctx = setup("admin", {
+      ...env,
+      EDITORIAL_REGISTRATION_ENABLED: "enabled",
+      EDITORIAL_ENGINE_REVIEWED_SHA: sha,
+    });
+    expect((await ctx.run("command", request("command", approve))).status).toBe(400);
+    expect(
+      (
+        await ctx.run(
+          "command",
+          request("command", { ...reject, action: "CORRECT", correction: inspectionFixture.data }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(ctx.fetcher).not.toHaveBeenCalled();
+    ctx.fetcher.mockResolvedValue(upstream(inspectionFixture));
+    expect((await ctx.run("inspect")).status).toBe(503);
+  },
+);
 
 it("forwards revalidation only for admins, including with the existing staging configuration", async () => {
   const reverify = {
